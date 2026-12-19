@@ -377,7 +377,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     if (!rightButton) {
         D2D1_RECT_F stripEqRects[3] = { L.knobEqLow, L.knobEqMid, L.knobEqHigh };
         for (int s = 0; s < 3; ++s) {
-            D2D1_RECT_F sBtn = D2D1::RectF(stripEqRects[s].right - 15.0f, stripEqRects[s].top + 1.0f, stripEqRects[s].right - 1.0f, stripEqRects[s].top + 14.0f);
+            float kCx = 0.5f * (stripEqRects[s].left + stripEqRects[s].right); D2D1_RECT_F sBtn = D2D1::RectF(std::max(stripEqRects[s].left + 1.0f, kCx - 34.0f), stripEqRects[s].top + 10.0f, std::max(stripEqRects[s].left + 16.0f, kCx - 19.0f), stripEqRects[s].top + 25.0f);
             double fHz = getEqKnobSoloFreq(s, -1);
             if (ptInRectF(fx, fy, sBtn)) {
                 bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
@@ -420,7 +420,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     for (int p = 0; p < 16; ++p) {
         double fHz = getEqKnobSoloFreq(-1, p);
         if (!rightButton && fHz > 0.0) {
-            D2D1_RECT_F sBtn = D2D1::RectF(L.rackKnobs[p].right - 15.0f, L.rackKnobs[p].top + 1.0f, L.rackKnobs[p].right - 1.0f, L.rackKnobs[p].top + 14.0f);
+            float kCx = 0.5f * (L.rackKnobs[p].left + L.rackKnobs[p].right); D2D1_RECT_F sBtn = D2D1::RectF(std::max(L.rackKnobs[p].left + 1.0f, kCx - 34.0f), L.rackKnobs[p].top + 10.0f, std::max(L.rackKnobs[p].left + 16.0f, kCx - 19.0f), L.rackKnobs[p].top + 25.0f);
             if (ptInRectF(fx, fy, sBtn)) {
                 bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
                 return;
@@ -561,6 +561,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 

@@ -557,7 +557,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     double curSolo = bus.getEqSoloFreq();
     auto drawSoloBadge = [&](const D2D1_RECT_F& kr, double targetHz) {
         bool isSolo = (std::abs(curSolo - targetHz) < 1.0);
-        D2D1_RECT_F sb = D2D1::RectF(kr.right - 14.0f, kr.top + 1.0f, kr.right - 1.0f, kr.top + 13.0f);
+        float kCx = 0.5f * (kr.left + kr.right); D2D1_RECT_F sb = D2D1::RectF(std::max(kr.left + 2.0f, kCx - 33.0f), kr.top + 11.0f, std::max(kr.left + 15.0f, kCx - 20.0f), kr.top + 24.0f);
         drawRoundedPanel(sb, 3.0f, isSolo ? brGoldGlow : brDarkSlot, isSolo ? brGoldLed : brAluminumDark, 0.9f);
         drawText(L"S", sb, isSolo ? brGoldLed : brCosmicSage, true, true);
     };
@@ -922,6 +922,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
