@@ -554,6 +554,17 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     swprintf_s(buf, L"%+.1f", eq.getHighGain());
     drawRotaryKnob(L.knobEqHigh, L"HIGH", buf, (eq.getHighGain() + 6.0) / 12.0, true, eq.isBypassed(), brNeonPulsar, brNeonPulsarGlow);
 
+    double curSolo = bus.getEqSoloFreq();
+    auto drawSoloBadge = [&](const D2D1_RECT_F& kr, double targetHz) {
+        bool isSolo = (std::abs(curSolo - targetHz) < 1.0);
+        D2D1_RECT_F sb = D2D1::RectF(kr.right - 14.0f, kr.top + 1.0f, kr.right - 1.0f, kr.top + 13.0f);
+        drawRoundedPanel(sb, 3.0f, isSolo ? brGoldGlow : brDarkSlot, isSolo ? brGoldLed : brAluminumDark, 0.9f);
+        drawText(L"S", sb, isSolo ? brGoldLed : brCosmicSage, true, true);
+    };
+    drawSoloBadge(L.knobEqLow,  40.0);
+    drawSoloBadge(L.knobEqMid,  2500.0);
+    drawSoloBadge(L.knobEqHigh, 14000.0);
+
     drawTactileButton(L.btnEqBypass, eq.isBypassed() ? L"BYP" : L"EQ", !eq.isBypassed(), brSkyLed, brSkyGlow);
     drawTactileButton(L.btnMono, L"MONO", bus.isMono(), brNeonPulsar, brNeonPulsarGlow);
     drawTactileButton(L.btnDim,  L"DIM",  bus.isDim(),  brHotScarlet, brNeonPulsarGlow);
@@ -656,6 +667,10 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
             else swprintf_s(vStr, L"%+.1fdB", plain);
 
             drawRotaryKnob(L.rackKnobs[pid], knobNames[pid], vStr, norm, knobBipolar[pid], byp, modLed[m], modGlow[m]);
+            if (m == 1) {
+                double eqFreqs[4] = { 47.0, 300.0, 3800.0, 15700.0 };
+                drawSoloBadge(L.rackKnobs[pid], eqFreqs[k]);
+            }
 
             // 6 round Gain Reduction LEDs underneath each of the 3 compressor bands (LOW, MID, HI)
             if (m == 2 && k < 3) {
@@ -907,6 +922,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

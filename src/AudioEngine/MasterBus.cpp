@@ -53,6 +53,20 @@ void makeHighPass(double sr, double freq, double q, T& bq) {
     bq.a1 = (-2.0 * cosW) / a0;
     bq.a2 = (1.0 - alpha) / a0;
 }
+template <typename T>
+void makeBandPass(double sr, double freq, double q, T& bq) {
+    double f = std::clamp(freq, 20.0, sr * 0.45);
+    double w0 = 2.0 * M_PI * f / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    bq.b0 = alpha / a0;
+    bq.b1 = 0.0;
+    bq.b2 = -alpha / a0;
+    bq.a1 = (-2.0 * cosW) / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+}
 } // namespace
 
 MasterBus::MasterBus() { setSampleRate(48000.0); }
@@ -92,6 +106,25 @@ void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
 
     eq.processStereo(currentSampleRate, left, right, frames);
     rack.processStereo(left, right, frames);
+
+    double soloHz = eqSoloFreqHz.load(std::memory_order_acquire);
+    if (soloHz > 15.0) {
+        if (std::abs(soloHz - lastSoloFreq) > 0.5) {
+            lastSoloFreq = soloHz;
+            makeBandPass(currentSampleRate, soloHz, 2.4, soloBpf1L);
+            makeBandPass(currentSampleRate, soloHz, 2.4, soloBpf1R);
+            makeBandPass(currentSampleRate, soloHz, 2.4, soloBpf2L);
+            makeBandPass(currentSampleRate, soloHz, 2.4, soloBpf2R);
+        }
+        for (uint32_t i = 0; i < frames; ++i) {
+            left[i]  = soloBpf2L.process(soloBpf1L.process(left[i])) * 2.2;
+            right[i] = soloBpf2R.process(soloBpf1R.process(right[i])) * 2.2;
+        }
+    } else if (lastSoloFreq > 0.0) {
+        lastSoloFreq = 0.0;
+        soloBpf1L.reset(); soloBpf1R.reset();
+        soloBpf2L.reset(); soloBpf2R.reset();
+    }
 
     bool isM = mono.load(std::memory_order_acquire);
     bool isD = dim.load(std::memory_order_acquire);
@@ -183,5 +216,20 @@ void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
     energyPct.store(smoothEnergy, std::memory_order_relaxed);
 }
 
-}} // namespace HitHand::Master
+}template <typename T>
+void makeBandPass(double sr, double freq, double q, T& bq) {
+    double f = std::clamp(freq, 20.0, sr * 0.45);
+    double w0 = 2.0 * M_PI * f / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    bq.b0 = alpha / a0;
+    bq.b1 = 0.0;
+    bq.b2 = -alpha / a0;
+    bq.a1 = (-2.0 * cosW) / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+}
+} // namespace HitHand::Master
+
 

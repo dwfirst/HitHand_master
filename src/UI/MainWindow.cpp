@@ -63,6 +63,16 @@ double getDefaultRackNorm(int pid) {
         default:                return 0.0;
     }
 }
+double getEqKnobSoloFreq(int stripIdx, int rackPid) {
+    if (stripIdx == 0) return 40.0;
+    if (stripIdx == 1) return 2500.0;
+    if (stripIdx == 2) return 14000.0;
+    if (rackPid == DSP::kEqSubDb)  return 47.0;
+    if (rackPid == DSP::kEqBodyDb) return 300.0;
+    if (rackPid == DSP::kEqPresDb) return 3800.0;
+    if (rackPid == DSP::kEqAirDb)  return 15700.0;
+    return 0.0;
+}
 } // namespace
 
 MainWindow::~MainWindow() { renderer.shutdown(); }
@@ -217,6 +227,9 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             handleMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
             return 0;
         case WM_LBUTTONUP:
+            if ((draggingStripKnob >= 0 || draggingRackKnob >= 0) && ((GetKeyState(VK_MENU) & 0x8000) || (GetKeyState(VK_CONTROL) & 0x8000))) {
+                if (engine) engine->getMasterBus().setEqSoloFreq(0.0);
+            }
             draggingFader = false;
             scrubbingWave = false;
             draggingStripKnob = -1;
@@ -362,9 +375,22 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     if (!rightButton && ptInRectF(fx, fy, L.btnNoiseGrey)) { engine->setNoiseMode(engine->getNoiseMode() == 2 ? 0 : 2); return; }
 
     if (!rightButton) {
-        if (ptInRectF(fx, fy, L.knobEqLow))  { draggingStripKnob = 0; knobDragStartY = y; knobDragStartVal = bus.getEQ().getLowGain(); return; }
-        if (ptInRectF(fx, fy, L.knobEqMid))  { draggingStripKnob = 1; knobDragStartY = y; knobDragStartVal = bus.getEQ().getMidGain(); return; }
-        if (ptInRectF(fx, fy, L.knobEqHigh)) { draggingStripKnob = 2; knobDragStartY = y; knobDragStartVal = bus.getEQ().getHighGain(); return; }
+        D2D1_RECT_F stripEqRects[3] = { L.knobEqLow, L.knobEqMid, L.knobEqHigh };
+        for (int s = 0; s < 3; ++s) {
+            D2D1_RECT_F sBtn = D2D1::RectF(stripEqRects[s].right - 15.0f, stripEqRects[s].top + 1.0f, stripEqRects[s].right - 1.0f, stripEqRects[s].top + 14.0f);
+            double fHz = getEqKnobSoloFreq(s, -1);
+            if (ptInRectF(fx, fy, sBtn)) {
+                bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
+                return;
+            }
+            if (ptInRectF(fx, fy, stripEqRects[s])) {
+                draggingStripKnob = s;
+                knobDragStartY = y;
+                knobDragStartVal = (s == 0) ? bus.getEQ().getLowGain() : ((s == 1) ? bus.getEQ().getMidGain() : bus.getEQ().getHighGain());
+                if ((GetKeyState(VK_MENU) & 0x8000) || (GetKeyState(VK_CONTROL) & 0x8000)) bus.setEqSoloFreq(fHz);
+                return;
+            }
+        }
     } else {
         if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, 0.0); return; }
         if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.404); return; }
@@ -392,6 +418,14 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     }
 
     for (int p = 0; p < 16; ++p) {
+        double fHz = getEqKnobSoloFreq(-1, p);
+        if (!rightButton && fHz > 0.0) {
+            D2D1_RECT_F sBtn = D2D1::RectF(L.rackKnobs[p].right - 15.0f, L.rackKnobs[p].top + 1.0f, L.rackKnobs[p].right - 1.0f, L.rackKnobs[p].top + 14.0f);
+            if (ptInRectF(fx, fy, sBtn)) {
+                bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
+                return;
+            }
+        }
         if (ptInRectF(fx, fy, L.rackKnobs[p])) {
             if (rightButton) {
                 rack.setParamNormalized(p, getDefaultRackNorm(p));
@@ -399,6 +433,9 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
                 draggingRackKnob = p;
                 knobDragStartY = y;
                 knobDragStartVal = rack.getParamNormalized(p);
+                if (fHz > 0.0 && ((GetKeyState(VK_MENU) & 0x8000) || (GetKeyState(VK_CONTROL) & 0x8000))) {
+                    bus.setEqSoloFreq(fHz);
+                }
             }
             return;
         }
@@ -513,7 +550,18 @@ void MainWindow::saveWavDialog() {
     }
 }
 
-}} // namespace HitHand::UI
+}double getEqKnobSoloFreq(int stripIdx, int rackPid) {
+    if (stripIdx == 0) return 40.0;
+    if (stripIdx == 1) return 2500.0;
+    if (stripIdx == 2) return 14000.0;
+    if (rackPid == DSP::kEqSubDb)  return 47.0;
+    if (rackPid == DSP::kEqBodyDb) return 300.0;
+    if (rackPid == DSP::kEqPresDb) return 3800.0;
+    if (rackPid == DSP::kEqAirDb)  return 15700.0;
+    return 0.0;
+}
+} // namespace HitHand::UI
+
 
 
 

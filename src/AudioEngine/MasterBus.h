@@ -35,6 +35,8 @@ public:
     void setDim(bool d) { dim.store(d, std::memory_order_release); }
     bool isDim() const { return dim.load(std::memory_order_acquire); }
 
+    void setEqSoloFreq(double hz) { eqSoloFreqHz.store(hz, std::memory_order_release); }
+    double getEqSoloFreq() const { return eqSoloFreqHz.load(std::memory_order_acquire); }
     void setMr4Cal(bool c) { if (c != mr4Cal.load(std::memory_order_acquire)) { for (size_t i = 0; i < 5; ++i) { calL[i].reset(); calR[i].reset(); } } mr4Cal.store(c, std::memory_order_release); }
     bool isMr4Cal() const { return mr4Cal.load(std::memory_order_acquire); }
 
@@ -75,6 +77,9 @@ private:
     std::array<CalBiquad, 5> calL{};
     std::array<CalBiquad, 5> calR{};
     CalBiquad kwShelfL{}, kwShelfR{}, kwHpfL{}, kwHpfR{};
+    CalBiquad soloBpf1L{}, soloBpf1R{}, soloBpf2L{}, soloBpf2R{};
+    std::atomic<double> eqSoloFreqHz{0.0};
+    double lastSoloFreq = 0.0;
 
     std::atomic<double> peakLeft{0.0};
     std::atomic<double> peakRight{0.0};
@@ -94,5 +99,6 @@ private:
 };
 
 }} // namespace HitHand::Master
+
 
 
