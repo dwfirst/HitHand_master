@@ -663,30 +663,20 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
                  byp ? brCosmicSage : brDustyRose, false, true);
         drawTactileButton(L.modBypassBtns[m], byp ? L"BYP" : L"ON", !byp, modLed[m], modGlow[m]);
 
-        int cols = (m == 1) ? 6 : 4;
-        for (int k = 0; k < cols; ++k) {
-            int pid = (m == 0) ? k : ((m == 1) ? (4 + k) : ((m == 2) ? (10 + k) : (14 + k)));
-            if (m == 1 && k >= 4) pid = 16 + (k - 4);
-            if (m == 3) pid = 12 + k;
+        for (int k = 0; k < 4; ++k) {
+            int pid = m * 4 + k;
             double plain = rack.getParamPlain(pid);
             double norm = rack.getParamNormalized(pid);
             wchar_t vStr[32];
             if (pid == DSP::kMsWidth) swprintf_s(vStr, L"%.0f%%", plain);
             else if (pid == DSP::kSideHpfHz) swprintf_s(vStr, L"%.0fHz", plain);
             else if (pid == DSP::kPhaseDeg) swprintf_s(vStr, L"%+.0f\x00B0", plain);
-            else if (pid == DSP::kNotchLoHz || pid == DSP::kNotchHiHz) {
-                if (plain <= 20.0) swprintf_s(vStr, L"OFF");
-                else if (plain >= 1000.0) swprintf_s(vStr, L"%.1fk", plain / 1000.0);
-                else swprintf_s(vStr, L"%.0fHz", plain);
-            }
             else if (pid >= DSP::kCompLow && pid <= DSP::kTapeSat) swprintf_s(vStr, L"%.0f%%", plain);
             else swprintf_s(vStr, L"%+.1fdB", plain);
 
             drawRotaryKnob(L.rackKnobs[pid], knobNames[pid], vStr, norm, knobBipolar[pid], byp, modLed[m], modGlow[m]);
             if (m == 1) {
-                double nLoHz = rack.getParamPlain(DSP::kNotchLoHz);
-                double nHiHz = rack.getParamPlain(DSP::kNotchHiHz);
-                double eqFreqs[6] = { 65.0, 300.0, 3800.0, 10500.0, nLoHz > 20.0 ? nLoHz : 120.0, nHiHz > 100.0 ? nHiHz : 2500.0 };
+                double eqFreqs[4] = { 65.0, 300.0, 3800.0, 10500.0 };
                 drawSoloBadge(L.rackKnobs[pid], eqFreqs[k]);
             }
 
@@ -978,6 +968,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

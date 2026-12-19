@@ -324,7 +324,7 @@ void MainWindow::handleDoubleClick(int x, int y) {
     if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, 0.0); return; }
     if (ptInRectF(fx, fy, L.faderTrack)) { bus.getFader().setVolumeDb(0.0); return; }
 
-    for (int p = 0; p < 18; ++p) {
+    for (int p = 0; p < 16; ++p) {
         if (ptInRectF(fx, fy, L.rackKnobs[p])) {
             rack.setParamNormalized(p, getDefaultRackNorm(p));
             return;
@@ -419,7 +419,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         if (ptInRectF(fx, fy, L.routeToggles[2])) { rack.setRouteMsLimLink(!rack.isRouteMsLimLink()); return; }
     }
 
-    for (int p = 0; p < 18; ++p) {
+    for (int p = 0; p < 16; ++p) {
         double fHz = getEqKnobSoloFreq(-1, p, engine);
         if (!rightButton && fHz > 0.0) {
             float kCx = 0.5f * (L.rackKnobs[p].left + L.rackKnobs[p].right); D2D1_RECT_F sBtn = D2D1::RectF(std::max(L.rackKnobs[p].left + 1.0f, kCx - 34.0f), L.rackKnobs[p].top + 10.0f, std::max(L.rackKnobs[p].left + 16.0f, kCx - 19.0f), L.rackKnobs[p].top + 25.0f);
@@ -506,7 +506,7 @@ void MainWindow::handleMouseWheel(int x, int y, short delta) {
     if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir * 0.5 * fine, -15.0, 15.0), 0.404); return; }
     if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, std::clamp(bus.getEQ().getHighGain() + dir * 0.5 * fine, -15.0, 15.0)); return; }
 
-    for (int p = 0; p < 18; ++p) {
+    for (int p = 0; p < 16; ++p) {
         if (ptInRectF(fx, fy, L.rackKnobs[p])) {
             rack.setParamNormalized(p, std::clamp(rack.getParamNormalized(p) + dir * 0.03 * fine, 0.0, 1.0));
             return;
@@ -570,6 +570,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 
