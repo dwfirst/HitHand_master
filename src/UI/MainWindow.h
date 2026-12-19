@@ -41,7 +41,10 @@ private:
     size_t selAnchorFrame = 0;
     int activeEditTool = 0;
     float hoverWaveNorm = -1.0f;
+    double viewStart = 0.0;
+    double viewEnd = 1.0;
 };
 
 }} // namespace HitHand::UI
+
 

@@ -61,7 +61,7 @@ public:
     void resize(UINT width, UINT height);
 
     ConsoleLayout computeLayout(float width, float height) const;
-    void render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm, int activeDragParam = -1);
+    void render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm, int activeDragParam = -1, double viewStart = 0.0, double viewEnd = 1.0);
 
 private:
     bool createDeviceResources();
@@ -117,6 +117,8 @@ private:
     std::vector<float> cachedMax;
     size_t cachedFrames = 0;
     uint32_t cachedRevision = 0;
+    double cachedViewStart = 0.0;
+    double cachedViewEnd = 1.0;
     std::array<float, 36> peakHoldBars{};
     std::array<int, 36> peakHoldTimers{};
     std::array<double, 4> zonePeakFreq{};
@@ -125,6 +127,7 @@ private:
 };
 
 }} // namespace HitHand::UI
+
 
 
 

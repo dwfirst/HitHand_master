@@ -58,7 +58,7 @@ public:
     void setHostWindow(void* hwndPtr) { hostWindow = hwndPtr; }
     void openAsioControlPanel() { audioOut.openControlPanel(); }
 
-    void copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins) const;
+    void copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins, double viewStart = 0.0, double viewEnd = 1.0) const;
     void copyScopeData(std::array<float, kScopeSize>& outScope) const;
 
     MasterBus& getMasterBus() { return masterBus; }
@@ -96,6 +96,7 @@ private:
 };
 
 }} // namespace HitHand::Master
+
 
 
 

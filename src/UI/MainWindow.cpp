@@ -199,7 +199,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            if (engine) renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob);
+            if (engine) renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob, viewStart, viewEnd);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -359,7 +359,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
                     if (ext == ".mp3") preset = 3;
                 }
                 auto progCb = [&](float) {
-                    renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob);
+                    renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob, viewStart, viewEnd);
                     UpdateWindow(hwnd);
                 };
                 engine->saveMasterFormatted(cur, preset, progCb);
@@ -584,7 +584,7 @@ void MainWindow::saveWavDialog() {
             outPath.replace(outPath.size() - 4, 4, ".mp3");
         }
         auto progCb = [&](float) {
-            renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob);
+            renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob, viewStart, viewEnd);
             UpdateWindow(hwnd);
         };
         engine->saveMasterFormatted(outPath, preset, progCb);
@@ -604,6 +604,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 

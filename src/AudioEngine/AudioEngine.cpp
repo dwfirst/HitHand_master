@@ -157,7 +157,7 @@ size_t AudioEngine::getTotalFrames() const {
     return trackBuffer.frames();
 }
 
-void AudioEngine::copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins) const {
+void AudioEngine::copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins, double viewStart, double viewEnd) const {
     outMin.assign(numBins, 0.0f);
     outMax.assign(numBins, 0.0f);
     if (numBins == 0) return;
@@ -166,9 +166,15 @@ void AudioEngine::copyWaveformPeaks(std::vector<float>& outMin, std::vector<floa
     const size_t total = trackBuffer.frames();
     if (total == 0) return;
 
+    double vs = std::clamp(viewStart, 0.0, 0.999);
+    double ve = std::clamp(viewEnd, vs + 0.001, 1.0);
+    size_t frameStart = static_cast<size_t>(vs * total);
+    size_t frameEnd = std::max(frameStart + 1, static_cast<size_t>(ve * total));
+    size_t span = frameEnd - frameStart;
+
     for (size_t b = 0; b < numBins; ++b) {
-        size_t start = (b * total) / numBins;
-        size_t end = ((b + 1) * total) / numBins;
+        size_t start = frameStart + (b * span) / numBins;
+        size_t end = frameStart + ((b + 1) * span) / numBins;
         if (end <= start) end = std::min(start + 1, total);
 
         double mn = 0.0;
@@ -567,5 +573,9 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
 }
 
 }} // namespace HitHand::Master
+
+
+
+
 
 

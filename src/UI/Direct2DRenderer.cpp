@@ -401,7 +401,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     return L;
 }
 
-void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm, int activeDragParam) {
+void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm, int activeDragParam, double viewStart, double viewEnd) {
     if (!createDeviceResources()) return;
 
     D2D1_SIZE_F sz = rt->GetSize();
@@ -462,19 +462,31 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     size_t wfBins = static_cast<size_t>(std::max(10.0f, wfRight - wfLeft));
     size_t totalFrames = engine.getTotalFrames();
     uint32_t rev = engine.getWaveRevision();
-    if (cachedMin.size() != wfBins || cachedFrames != totalFrames || cachedRevision != rev) {
-        engine.copyWaveformPeaks(cachedMin, cachedMax, wfBins);
+    double vSpan = std::max(0.001, viewEnd - viewStart);
+    if (cachedMin.size() != wfBins || cachedFrames != totalFrames || cachedRevision != rev ||
+        std::abs(cachedViewStart - viewStart) > 1e-6 || std::abs(cachedViewEnd - viewEnd) > 1e-6) {
+        engine.copyWaveformPeaks(cachedMin, cachedMax, wfBins, viewStart, viewEnd);
         cachedFrames = totalFrames;
         cachedRevision = rev;
+        cachedViewStart = viewStart;
+        cachedViewEnd = viewEnd;
     }
+
+    auto frameToScreenX = [&](size_t frame) -> float {
+        double norm = static_cast<double>(frame) / static_cast<double>(std::max<size_t>(1, totalFrames));
+        double rel = (norm - viewStart) / vSpan;
+        return wfLeft + static_cast<float>(rel) * (wfRight - wfLeft);
+    };
 
     size_t s0 = engine.getSelStart();
     size_t s1 = engine.getSelEnd();
     if (totalFrames > 0 && s1 > s0) {
-        float sx0 = wfLeft + (static_cast<float>(s0) / totalFrames) * (wfRight - wfLeft);
-        float sx1 = wfLeft + (static_cast<float>(s1) / totalFrames) * (wfRight - wfLeft);
-        rt->FillRectangle(D2D1::RectF(sx0, wfTop, sx1, wfBottom), brNeonPulsarGlow);
-        rt->DrawRectangle(D2D1::RectF(sx0, wfTop, sx1, wfBottom), brNeonPulsar, 1.0f);
+        float sx0 = std::clamp(frameToScreenX(s0), wfLeft, wfRight);
+        float sx1 = std::clamp(frameToScreenX(s1), wfLeft, wfRight);
+        if (sx1 > sx0) {
+            rt->FillRectangle(D2D1::RectF(sx0, wfTop, sx1, wfBottom), brNeonPulsarGlow);
+            rt->DrawRectangle(D2D1::RectF(sx0, wfTop, sx1, wfBottom), brNeonPulsar, 1.0f);
+        }
     }
 
     rt->DrawLine(D2D1::Point2F(wfLeft, wfMidY), D2D1::Point2F(wfRight, wfMidY), brPanelTop, 1.0f);
@@ -499,17 +511,25 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 
     size_t spFrame = engine.getSplitFrame();
     if (totalFrames > 0 && spFrame > 0 && spFrame < totalFrames) {
-        float spX = wfLeft + (static_cast<float>(spFrame) / totalFrames) * (wfRight - wfLeft);
-        rt->DrawLine(D2D1::Point2F(spX, wfTop), D2D1::Point2F(spX, wfBottom), brNeonPulsar, 1.6f);
+        float spX = frameToScreenX(spFrame);
+        if (spX >= wfLeft && spX <= wfRight) {
+            rt->DrawLine(D2D1::Point2F(spX, wfTop), D2D1::Point2F(spX, wfBottom), brNeonPulsar, 1.6f);
+        }
     }
     if (hoverWaveNorm >= 0.0f && hoverWaveNorm <= 1.0f && totalFrames > 0) {
         float hx = wfLeft + hoverWaveNorm * (wfRight - wfLeft);
         rt->DrawLine(D2D1::Point2F(hx, wfTop), D2D1::Point2F(hx, wfBottom), (activeTool == 1) ? brNeonPulsar : brSkyLed, 1.2f);
     }
     if (totalFrames > 0) {
-        float ratio = static_cast<float>(engine.getPlayhead()) / static_cast<float>(totalFrames);
-        float curX = wfLeft + ratio * (wfRight - wfLeft);
-        rt->DrawLine(D2D1::Point2F(curX, wfTop), D2D1::Point2F(curX, wfBottom), brAcidNeon, 1.8f);
+        float curX = frameToScreenX(engine.getPlayhead());
+        if (curX >= wfLeft && curX <= wfRight) {
+            rt->DrawLine(D2D1::Point2F(curX, wfTop), D2D1::Point2F(curX, wfBottom), brAcidNeon, 1.8f);
+        }
+    }
+    if (vSpan < 0.995) {
+        wchar_t zBuf[32];
+        swprintf_s(zBuf, L"ZOOM: %.1fx", 1.0 / vSpan);
+        drawText(zBuf, D2D1::RectF(wfRight - 84.0f, wfTop, wfRight - 4.0f, wfTop + 15.0f), brSkyLed, false, true);
     }
 
     const wchar_t* hintText = (activeTool == 1)
@@ -1026,6 +1046,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
