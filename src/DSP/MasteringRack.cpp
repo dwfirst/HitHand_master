@@ -104,6 +104,24 @@ void calcAllPass(double sr, double phaseDeg, T& bq) {
     bq.a1 = (-2.0 * cosW) / a0;
     bq.a2 = (1.0 - alpha) / a0;
 }
+template <typename T>
+void calcAllPassTarget(double sr, double phaseDeg, T& bq) {
+    double norm = std::clamp(phaseDeg / 180.0, -0.98, 0.98);
+    double freq = 180.0 + std::abs(norm) * 1400.0;
+    double t = std::tan(M_PI * freq / sr);
+    double c = (t - 1.0) / (t + 1.0);
+    if (norm >= 0.0) {
+        bq.tb0 = c; bq.tb1 = 1.0; bq.tb2 = 0.0;
+        bq.ta1 = c; bq.ta2 = 0.0;
+    } else {
+        bq.tb0 = -c; bq.tb1 = 1.0; bq.tb2 = 0.0;
+        bq.ta1 = -c; bq.ta2 = 0.0;
+    }
+    if (std::abs(phaseDeg) < 0.2) {
+        bq.tb0 = 1.0; bq.tb1 = 0.0; bq.tb2 = 0.0;
+        bq.ta1 = 0.0; bq.ta2 = 0.0;
+    }
+}
 } // namespace
 
 MasteringRack::MasteringRack() {
@@ -205,8 +223,8 @@ void MasteringRack::updateCoefficients() {
     double phDeg = getParamPlain(kPhaseDeg);
     if (std::abs(phDeg - lastPhaseDeg) > 0.1) {
         lastPhaseDeg = phDeg;
-        calcAllPass(sampleRate, phDeg, apfL);
-        calcAllPass(sampleRate, phDeg, apfR);
+        calcAllPassTarget(sampleRate, phDeg, apfL);
+        calcAllPassTarget(sampleRate, phDeg, apfR);
     }
 
     double subDb = getParamPlain(kEqSubDb);
@@ -246,10 +264,8 @@ void MasteringRack::updateCoefficients() {
 
 void MasteringRack::processMsMatrix(double& l, double& r) {
     if (isModuleBypassed(0)) return;
-    if (std::abs(lastPhaseDeg) > 0.5) {
-        l = apfL.process(l);
-        r = apfR.process(r);
-    }
+    l = apfL.processSmooth(l);
+    r = apfR.processSmooth(r);
     double mid = 0.5 * (l + r);
     double side = 0.5 * (l - r);
 
@@ -421,5 +437,25 @@ void MasteringRack::processStereo(double* left, double* right, uint32_t frames) 
     gainReductionDb.store(std::max(maxGr, prevGr * 0.85), std::memory_order_relaxed);
 }
 
-}} // namespace HitHand::DSP
+}template <typename T>
+void calcAllPassTarget(double sr, double phaseDeg, T& bq) {
+    double norm = std::clamp(phaseDeg / 180.0, -0.98, 0.98);
+    double freq = 180.0 + std::abs(norm) * 1400.0;
+    double t = std::tan(M_PI * freq / sr);
+    double c = (t - 1.0) / (t + 1.0);
+    if (norm >= 0.0) {
+        bq.tb0 = c; bq.tb1 = 1.0; bq.tb2 = 0.0;
+        bq.ta1 = c; bq.ta2 = 0.0;
+    } else {
+        bq.tb0 = -c; bq.tb1 = 1.0; bq.tb2 = 0.0;
+        bq.ta1 = -c; bq.ta2 = 0.0;
+    }
+    if (std::abs(phaseDeg) < 0.2) {
+        bq.tb0 = 1.0; bq.tb1 = 0.0; bq.tb2 = 0.0;
+        bq.ta1 = 0.0; bq.ta2 = 0.0;
+    }
+}
+} // namespace HitHand::DSP
+
+
 

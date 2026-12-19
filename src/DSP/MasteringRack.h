@@ -66,6 +66,13 @@ public:
 private:
     struct Biquad {
         double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
+        double tb0 = 1.0, tb1 = 0.0, tb2 = 0.0, ta1 = 0.0, ta2 = 0.0;
+        void snapTarget() { b0 = tb0; b1 = tb1; b2 = tb2; a1 = ta1; a2 = ta2; }
+        double processSmooth(double x, double k = 0.002) {
+            b0 += (tb0 - b0) * k; b1 += (tb1 - b1) * k; b2 += (tb2 - b2) * k;
+            a1 += (ta1 - a1) * k; a2 += (ta2 - a2) * k;
+            return process(x);
+        }
         double z1 = 0.0, z2 = 0.0;
         void reset() { z1 = z2 = 0.0; }
         double process(double x) {
@@ -107,3 +114,4 @@ private:
 };
 
 }} // namespace HitHand::DSP
+

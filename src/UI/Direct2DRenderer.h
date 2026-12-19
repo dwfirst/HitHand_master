@@ -16,7 +16,7 @@ struct ConsoleLayout {
     D2D1_RECT_F centerConsole{};
     D2D1_RECT_F rightAnalyzers{};
 
-    // Top Editing Toolbar
+    // Top Editing Toolbar (Icon buttons)
     D2D1_RECT_F toolSel{};
     D2D1_RECT_F toolSplit{};
     D2D1_RECT_F toolTrim{};
@@ -36,11 +36,11 @@ struct ConsoleLayout {
     D2D1_RECT_F btnMr4Cal{};
     D2D1_RECT_F faderTrack{};
 
-    // Center 4 Analog Modules + 16 Knobs + Side Routing Toggles
+    // Center 4 Analog Modules + Top Routing Switches + 16 Knobs
+    D2D1_RECT_F routeToggles[3]{}; // Top bar: 0=M/S<->EQ, 1=COMP<->MANLEY, 2=LINK<->M/S LIM
     D2D1_RECT_F modPanels[4]{};
     D2D1_RECT_F modBypassBtns[4]{};
     D2D1_RECT_F rackKnobs[16]{};
-    D2D1_RECT_F routeToggles[3]{}; // 0: M/S<->EQ, 1: COMP<->MANLEY, 2: LINK<->M/S LIM
 };
 
 class Direct2DRenderer {
@@ -62,7 +62,9 @@ private:
     void drawText(const std::wstring& text, const D2D1_RECT_F& rect, ID2D1SolidColorBrush* brush, bool center = true, bool smallFont = false);
     void drawRoundedPanel(const D2D1_RECT_F& r, float radius, ID2D1SolidColorBrush* fill, ID2D1SolidColorBrush* border, float strokeW = 1.0f);
     void drawTactileButton(const D2D1_RECT_F& r, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
+    void drawToolIconButton(const D2D1_RECT_F& r, int toolId, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
     void drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& label, const std::wstring& valStr, double norm, bool bipolar, bool bypassed, ID2D1SolidColorBrush* ledBrush, ID2D1SolidColorBrush* glowBrush);
+    void drawLedPath(const std::vector<D2D_POINT_2F>& pts, ID2D1SolidColorBrush* onBrush, ID2D1SolidColorBrush* glowBrush, bool reverseFlow);
 
     HWND targetHwnd = nullptr;
     ID2D1Factory* factory = nullptr;
@@ -85,6 +87,9 @@ private:
     ID2D1SolidColorBrush* brSkyGlow = nullptr;
     ID2D1SolidColorBrush* brGoldLed = nullptr;
     ID2D1SolidColorBrush* brGoldGlow = nullptr;
+    ID2D1SolidColorBrush* brOrangeWarn = nullptr;
+    ID2D1SolidColorBrush* brOrangeGlow = nullptr;
+    ID2D1SolidColorBrush* brCyanRetro = nullptr;
     ID2D1SolidColorBrush* brDustyRose = nullptr;
     ID2D1SolidColorBrush* brSwampBg = nullptr;
     ID2D1SolidColorBrush* brMatrixGreen = nullptr;
@@ -100,9 +105,8 @@ private:
     std::vector<float> cachedMin;
     std::vector<float> cachedMax;
     size_t cachedFrames = 0;
-    std::array<float, 28> peakHoldBars{};
+    std::array<float, 36> peakHoldBars{};
     uint32_t animTick = 0;
 };
 
 }} // namespace HitHand::UI
-

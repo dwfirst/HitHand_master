@@ -228,9 +228,18 @@ void AudioEngine::setSelection(size_t startFrame, size_t endFrame) {
 void AudioEngine::trimToSelection() {
     std::lock_guard<std::mutex> lock(trackMutex);
     size_t total = trackBuffer.frames();
+    if (total < 32) return;
     size_t s = std::min(selStart.load(std::memory_order_acquire), total);
     size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
-    if (e <= s + 16) return;
+    if (e <= s + 16) {
+        size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
+        if (ph > 16 && ph < total - 16) {
+            s = ph;
+            e = total;
+        } else {
+            return;
+        }
+    }
     undoBuffer = trackBuffer;
     Core::AudioBuffer trimmed;
     trimmed.sampleRate = trackBuffer.sampleRate;
@@ -244,6 +253,7 @@ void AudioEngine::trimToSelection() {
     playhead.store(0, std::memory_order_release);
     selStart.store(0, std::memory_order_release);
     selEnd.store(0, std::memory_order_release);
+    splitFrame.store(0, std::memory_order_release);
 }
 
 void AudioEngine::splitAtPlayhead() {
@@ -251,7 +261,7 @@ void AudioEngine::splitAtPlayhead() {
     size_t total = trackBuffer.frames();
     size_t pos = std::min(playhead.load(std::memory_order_acquire), total);
     if (pos < 16 || pos >= total - 16) return;
-    undoBuffer = trackBuffer;
+    splitFrame.store(pos, std::memory_order_release);
     selStart.store(pos, std::memory_order_release);
     selEnd.store(total, std::memory_order_release);
 }
@@ -306,5 +316,6 @@ void AudioEngine::undoEdit() {
 }
 
 }} // namespace HitHand::Master
+
 
 

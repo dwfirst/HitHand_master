@@ -35,6 +35,7 @@ public:
     void setSelection(size_t startFrame, size_t endFrame);
     size_t getSelStart() const { return selStart.load(std::memory_order_acquire); }
     size_t getSelEnd() const { return selEnd.load(std::memory_order_acquire); }
+    size_t getSplitFrame() const { return splitFrame.load(std::memory_order_acquire); }
     void trimToSelection();
     void splitAtPlayhead();
     void applyFadeIn();
@@ -72,6 +73,7 @@ private:
     std::atomic<size_t> playhead{0};
     std::atomic<size_t> selStart{0};
     std::atomic<size_t> selEnd{0};
+    std::atomic<size_t> splitFrame{0};
     Core::AudioBuffer undoBuffer;
     std::string loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
 
@@ -79,6 +81,7 @@ private:
 };
 
 }} // namespace HitHand::Master
+
 
 
 
