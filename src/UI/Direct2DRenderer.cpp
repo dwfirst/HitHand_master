@@ -567,9 +567,9 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         drawRoundedPanel(sb, 3.0f, isSolo ? brGoldGlow : brDarkSlot, isSolo ? brGoldLed : brAluminumDark, 0.9f);
         drawText(L"S", sb, isSolo ? brGoldLed : brCosmicSage, true, true);
     };
-    drawStripSoloBadge(L.knobEqLow,  40.0);
-    drawStripSoloBadge(L.knobEqMid,  2500.0);
-    drawStripSoloBadge(L.knobEqHigh, 14000.0);
+    drawStripSoloBadge(L.knobEqLow,  85.0);
+    drawStripSoloBadge(L.knobEqMid,  2200.0);
+    drawStripSoloBadge(L.knobEqHigh, 8500.0);
 
     drawTactileButton(L.btnEqBypass, eq.isBypassed() ? L"BYP" : L"EQ", !eq.isBypassed(), brSkyLed, brSkyGlow);
     drawTactileButton(L.btnMono, L"MONO", bus.isMono(), brNeonPulsar, brNeonPulsarGlow);
@@ -639,7 +639,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     };
     const wchar_t* knobNames[16] = {
         L"M/S WIDTH", L"SIDE HPF", L"PHASE ROT", L"M/S BAL",
-        L"SUB 47Hz",  L"BODY 300", L"PRES 3.8k", L"AIR 15.7k",
+        L"SUB 65Hz",  L"BODY 300", L"PRES 3.8k", L"AIR 10.5k",
         L"LOW COMP",  L"MID COMP", L"HI COMP",   L"MIX",
         L"TUBE DRV",  L"IRON SAT", L"CEILING",   L"OUT TRIM"
     };
@@ -674,7 +674,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 
             drawRotaryKnob(L.rackKnobs[pid], knobNames[pid], vStr, norm, knobBipolar[pid], byp, modLed[m], modGlow[m]);
             if (m == 1) {
-                double eqFreqs[4] = { 47.0, 300.0, 3800.0, 15700.0 };
+                double eqFreqs[4] = { 65.0, 300.0, 3800.0, 10500.0 };
                 drawSoloBadge(L.rackKnobs[pid], eqFreqs[k]);
             }
 
@@ -928,6 +928,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

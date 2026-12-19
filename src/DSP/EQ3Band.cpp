@@ -4,9 +4,9 @@
 namespace HitHand { namespace DSP {
 
 EQ3Band::EQ3Band() {
-    bands[0] = { BandType::LOW_SHELF, 40.0, 0.0, 0.707 };
-    bands[1] = { BandType::MID_BELL, 2500.0, 0.0, 0.8 };
-    bands[2] = { BandType::HIGH_SHELF, 14000.0, 0.0, 0.707 };
+    bands[0] = { BandType::LOW_SHELF, 85.0, 0.0, 0.78 };
+    bands[1] = { BandType::MID_BELL, 2200.0, 0.0, 1.1 };
+    bands[2] = { BandType::HIGH_SHELF, 8500.0, 0.0, 0.78 };
 }
 
 void EQ3Band::setLowShelf(double freq, double gainDb) {
@@ -111,5 +111,6 @@ void EQ3Band::processStereo(double sampleRate, double* left, double* right, uint
 }
 
 }} // namespace HitHand::DSP
+
 
 

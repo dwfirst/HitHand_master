@@ -187,10 +187,10 @@ double MasteringRack::getParamPlain(int id) const {
         case kSideHpfHz:   return 15.0 * std::pow(310.0 / 15.0, n); // 15 .. 310 Hz log
         case kPhaseDeg:    return -180.0 + n * 360.0;       // -180 .. +180 deg
         case kMsBalanceDb: return -6.0 + n * 12.0;          // -6 .. +6 dB
-        case kEqSubDb:     return -6.0 + n * 12.0;          // -6 .. +6 dB @ 47 Hz
-        case kEqBodyDb:    return -6.0 + n * 12.0;          // -6 .. +6 dB @ 300 Hz
-        case kEqPresDb:    return -6.0 + n * 12.0;          // -6 .. +6 dB @ 3.8 kHz
-        case kEqAirDb:     return -6.0 + n * 12.0;          // -6 .. +6 dB @ 15.7 kHz
+        case kEqSubDb:     return -10.0 + n * 20.0;         // -10 .. +10 dB @ 65 Hz
+        case kEqBodyDb:    return -10.0 + n * 20.0;         // -10 .. +10 dB @ 300 Hz
+        case kEqPresDb:    return -10.0 + n * 20.0;         // -10 .. +10 dB @ 3.8 kHz
+        case kEqAirDb:     return -10.0 + n * 20.0;         // -10 .. +10 dB @ 10.5 kHz
         case kCompLow:
         case kCompMid:
         case kCompHigh:
@@ -231,18 +231,18 @@ void MasteringRack::updateCoefficients() {
     if (std::abs(subDb - lastSub) > 0.01) {
         lastSub = subDb;
         // Tube-Tech / Pultec 47 Hz contour with complementary 95 Hz dip on boost
-        calcLowShelf(sampleRate, 47.0, subDb * 1.15, 0.85, eqSubL);
-        calcLowShelf(sampleRate, 47.0, subDb * 1.15, 0.85, eqSubR);
+        calcLowShelf(sampleRate, 65.0, subDb * 1.15, 0.85, eqSubL);
+        calcLowShelf(sampleRate, 65.0, subDb * 1.15, 0.85, eqSubR);
         double dipDb = (subDb > 0.0) ? (-subDb * 0.32) : (-subDb * 0.18);
-        calcPeak(sampleRate, 95.0, dipDb, 1.35, eqDipL);
-        calcPeak(sampleRate, 95.0, dipDb, 1.35, eqDipR);
+        calcPeak(sampleRate, 130.0, dipDb, 1.35, eqDipL);
+        calcPeak(sampleRate, 130.0, dipDb, 1.35, eqDipR);
     }
 
     double bodyDb = getParamPlain(kEqBodyDb);
     if (std::abs(bodyDb - lastBody) > 0.01) {
         lastBody = bodyDb;
-        calcPeak(sampleRate, 300.0, bodyDb, 0.65, eqBodyL);
-        calcPeak(sampleRate, 300.0, bodyDb, 0.65, eqBodyR);
+        calcPeak(sampleRate, 300.0, bodyDb, 0.85, eqBodyL);
+        calcPeak(sampleRate, 300.0, bodyDb, 0.85, eqBodyR);
     }
 
     double presDb = getParamPlain(kEqPresDb);
@@ -257,8 +257,8 @@ void MasteringRack::updateCoefficients() {
     double airDb = getParamPlain(kEqAirDb);
     if (std::abs(airDb - lastAir) > 0.01) {
         lastAir = airDb;
-        calcHighShelf(sampleRate, 15700.0, airDb, 0.75, eqAirL);
-        calcHighShelf(sampleRate, 15700.0, airDb, 0.75, eqAirR);
+        calcHighShelf(sampleRate, 10500.0, airDb, 0.82, eqAirL);
+        calcHighShelf(sampleRate, 10500.0, airDb, 0.82, eqAirR);
     }
 }
 
@@ -470,6 +470,7 @@ void calcAllPassTarget(double sr, double phaseDeg, T& bq) {
     }
 }
 } // namespace HitHand::DSP
+
 
 
 

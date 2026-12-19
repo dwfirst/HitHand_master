@@ -64,13 +64,13 @@ double getDefaultRackNorm(int pid) {
     }
 }
 double getEqKnobSoloFreq(int stripIdx, int rackPid) {
-    if (stripIdx == 0) return 40.0;
-    if (stripIdx == 1) return 2500.0;
-    if (stripIdx == 2) return 14000.0;
-    if (rackPid == DSP::kEqSubDb)  return 47.0;
+    if (stripIdx == 0) return 85.0;
+    if (stripIdx == 1) return 2200.0;
+    if (stripIdx == 2) return 8500.0;
+    if (rackPid == DSP::kEqSubDb)  return 65.0;
     if (rackPid == DSP::kEqBodyDb) return 300.0;
     if (rackPid == DSP::kEqPresDb) return 3800.0;
-    if (rackPid == DSP::kEqAirDb)  return 15700.0;
+    if (rackPid == DSP::kEqAirDb)  return 10500.0;
     return 0.0;
 }
 } // namespace
@@ -291,9 +291,9 @@ void MainWindow::handleCommand(WORD cmdId) {
         case ID_TRANS_PLAY: engine->togglePlay(); break;
         case ID_TRANS_STOP: engine->stop(); break;
         case ID_MSTR_RESET_EQ:
-            bus.getEQ().setLowShelf(40.0, 0.0);
-            bus.getEQ().setMidBell(2500.0, 0.0, 0.404);
-            bus.getEQ().setHighShelf(14000.0, 0.0);
+            bus.getEQ().setLowShelf(85.0, 0.0);
+            bus.getEQ().setMidBell(2200.0, 0.0, 1.1);
+            bus.getEQ().setHighShelf(8500.0, 0.0);
             break;
         case ID_MSTR_RESET_RACK:
             for (int p = 0; p < DSP::kNumRackParams; ++p) {
@@ -317,9 +317,9 @@ void MainWindow::handleDoubleClick(int x, int y) {
     auto& bus = engine->getMasterBus();
     auto& rack = bus.getRack();
 
-    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, 0.0); return; }
-    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.404); return; }
-    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, 0.0); return; }
+    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(85.0, 0.0); return; }
+    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2200.0, 0.0, 1.1); return; }
+    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, 0.0); return; }
     if (ptInRectF(fx, fy, L.faderTrack)) { bus.getFader().setVolumeDb(0.0); return; }
 
     for (int p = 0; p < 16; ++p) {
@@ -392,9 +392,9 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
             }
         }
     } else {
-        if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, 0.0); return; }
-        if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.404); return; }
-        if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, 0.0); return; }
+        if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(85.0, 0.0); return; }
+        if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2200.0, 0.0, 1.1); return; }
+        if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, 0.0); return; }
     }
 
     D2D1_RECT_F faderHit = D2D1::RectF(L.faderTrack.left - 24.0f, L.faderTrack.top - 18.0f, L.faderTrack.right + 24.0f, L.faderTrack.bottom + 18.0f);
@@ -452,9 +452,9 @@ void MainWindow::handleMouseMove(int x, int y) {
         double sens = (GetKeyState(VK_SHIFT) & 0x8000) ? 0.015 : 0.06;
         double newVal = std::clamp(knobDragStartVal + (knobDragStartY - y) * sens, -10.0, 10.0);
         auto& eq = engine->getMasterBus().getEQ();
-        if (draggingStripKnob == 0) eq.setLowShelf(40.0, newVal);
-        else if (draggingStripKnob == 1) eq.setMidBell(2500.0, newVal, 0.404);
-        else if (draggingStripKnob == 2) eq.setHighShelf(14000.0, newVal);
+        if (draggingStripKnob == 0) eq.setLowShelf(85.0, newVal);
+        else if (draggingStripKnob == 1) eq.setMidBell(2200.0, newVal, 1.1);
+        else if (draggingStripKnob == 2) eq.setHighShelf(8500.0, newVal);
         return;
     }
 
@@ -495,9 +495,9 @@ void MainWindow::handleMouseWheel(int x, int y, short delta) {
     auto& bus = engine->getMasterBus();
     auto& rack = bus.getRack();
 
-    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, std::clamp(bus.getEQ().getLowGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
+    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(85.0, std::clamp(bus.getEQ().getLowGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
     if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir * 0.5 * fine, -10.0, 10.0), 0.404); return; }
-    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, std::clamp(bus.getEQ().getHighGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
+    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, std::clamp(bus.getEQ().getHighGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
 
     for (int p = 0; p < 16; ++p) {
         if (ptInRectF(fx, fy, L.rackKnobs[p])) {
@@ -551,16 +551,17 @@ void MainWindow::saveWavDialog() {
 }
 
 }double getEqKnobSoloFreq(int stripIdx, int rackPid) {
-    if (stripIdx == 0) return 40.0;
-    if (stripIdx == 1) return 2500.0;
-    if (stripIdx == 2) return 14000.0;
-    if (rackPid == DSP::kEqSubDb)  return 47.0;
+    if (stripIdx == 0) return 85.0;
+    if (stripIdx == 1) return 2200.0;
+    if (stripIdx == 2) return 8500.0;
+    if (rackPid == DSP::kEqSubDb)  return 65.0;
     if (rackPid == DSP::kEqBodyDb) return 300.0;
     if (rackPid == DSP::kEqPresDb) return 3800.0;
-    if (rackPid == DSP::kEqAirDb)  return 15700.0;
+    if (rackPid == DSP::kEqAirDb)  return 10500.0;
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 
