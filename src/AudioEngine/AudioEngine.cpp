@@ -24,8 +24,7 @@ bool AudioEngine::init(uint32_t sr, uint32_t frames) {
     outCfg.sampleRate = sampleRate;
     outCfg.bufferFrames = bufferFrames;
     outCfg.channels = 2;
-    auto drivers = ASIO::ASIOHost::enumerateAsioDrivers();
-    outCfg.driverIndex = drivers.empty() ? -1 : 0;
+    outCfg.driverIndex = -1;
 
     if (!audioOut.init(outCfg)) return false;
     audioOut.setCallback([this](double* l, double* r, uint32_t f) {
@@ -96,8 +95,7 @@ bool AudioEngine::loadFile(const std::string& path) {
     outCfg.sampleRate = newSr;
     outCfg.bufferFrames = bufferFrames;
     outCfg.channels = 2;
-    auto drivers = ASIO::ASIOHost::enumerateAsioDrivers();
-    outCfg.driverIndex = drivers.empty() ? -1 : 0;
+    outCfg.driverIndex = -1;
     audioOut.init(outCfg);
     audioOut.setCallback([this](double* l, double* r, uint32_t f) { onAudioCallback(l, r, f); });
     audioOut.start();
@@ -216,5 +214,6 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
 }
 
 }} // namespace HitHand::Master
+
 
 

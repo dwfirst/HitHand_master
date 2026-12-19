@@ -252,7 +252,7 @@ void ASIOHost::openControlPanel() {
 }
 
 void ASIOHost::audioThreadLoop() {
-    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    OleInitialize(nullptr);
     auto drivers = enumerateAsioDrivers();
 
     if (config.driverIndex >= 0 && config.driverIndex < static_cast<int>(drivers.size())) {
@@ -262,7 +262,7 @@ void ASIOHost::audioThreadLoop() {
         if (SUCCEEDED(CLSIDFromString(wClsid.c_str(), &clsid))) {
             INativeAsio* drv = nullptr;
             if (SUCCEEDED(CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER, clsid, reinterpret_cast<void**>(&drv))) && drv) {
-                if (drv->init(GetDesktopWindow()) == 1) {
+                if (drv->init(GetActiveWindow() ? GetActiveWindow() : GetDesktopWindow()) == 1) {
                     long inCh = 0, outCh = 0;
                     long minSz = 64, maxSz = 4096, prefSz = 512, gran = 0;
                     drv->getChannels(&inCh, &outCh);
@@ -319,7 +319,7 @@ void ASIOHost::audioThreadLoop() {
                                 drv->Release();
                                 g_asioCtx.drv = nullptr;
                                 nativeAsioActive.store(false, std::memory_order_release);
-                                CoUninitialize();
+                                OleUninitialize();
                                 return;
                             }
                             drv->disposeBuffers();
@@ -331,7 +331,7 @@ void ASIOHost::audioThreadLoop() {
         }
     }
 
-    CoUninitialize();
+    OleUninitialize();
     fallbackThreadLoop();
 }
 
@@ -462,3 +462,4 @@ void ASIOHost::fallbackThreadLoop() {
 }
 
 }} // namespace HitHand::ASIO
+
