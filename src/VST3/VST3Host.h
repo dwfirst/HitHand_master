@@ -7,11 +7,15 @@
 namespace HitHand { namespace VST3 {
 
 struct PluginSlot {
-    std::string name = "Empty Slot";
+    std::string name = "EMPTY";
     std::string path;
     bool loaded = false;
     bool bypass = false;
+    bool hasEditor = false;
     void* moduleHandle = nullptr;
+    void* componentPtr = nullptr;
+    void* controllerPtr = nullptr;
+    void* plugViewPtr = nullptr;
 };
 
 struct DiscoveredPlugin {
@@ -34,8 +38,12 @@ public:
     std::string getCustomSearchDir() const { return customDir; }
     const std::vector<DiscoveredPlugin>& getDiscoveredPlugins() const { return catalog; }
 
-    bool loadPlugin(size_t slotIndex, const std::string& bundlePath);
+    bool loadPlugin(size_t slotIndex, const std::string& bundlePath, void* parentHwnd = nullptr);
     void unloadPlugin(size_t slotIndex);
+
+    void attachSlotEditor(size_t slotIndex, void* parentHwnd);
+    void detachSlotEditor(size_t slotIndex);
+    void resizeSlotEditor(size_t slotIndex, int width, int height);
 
     void setBypass(size_t slotIndex, bool bypass);
     bool isBypassed(size_t slotIndex) const;

@@ -18,6 +18,8 @@ private:
     LRESULT handleMessage(UINT msg, WPARAM wParam, LPARAM lParam);
 
     void buildMainMenu();
+    void updatePluginHostBounds();
+    void switchActivePluginSlot(int slotIndex);
     void handleCommand(WORD cmdId);
     void handleDropFiles(HDROP hDrop);
     void handleMouseDown(int x, int y, bool rightButton);
@@ -31,10 +33,12 @@ private:
     void selectCustomVstFolder();
 
     HWND hwnd = nullptr;
+    HWND pluginHostHwnd = nullptr;
     Master::AudioEngine* engine = nullptr;
     Direct2DRenderer renderer;
     bool draggingFader = false;
     bool scrubbingWave = false;
+    int activePluginSlot = 0;
     size_t activePopupSlot = 0;
 };
 

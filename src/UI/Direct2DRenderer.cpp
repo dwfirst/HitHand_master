@@ -14,6 +14,7 @@ std::wstring toWideSafe(const std::string& s) {
     MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, w.data(), len);
     return w;
 }
+
 D2D1_COLOR_F hexColor(uint32_t rgb, float alpha = 1.0f) {
     return D2D1::ColorF(
         ((rgb >> 16) & 0xFF) / 255.0f,
@@ -107,9 +108,9 @@ void Direct2DRenderer::resize(UINT width, UINT height) {
 ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     ConsoleLayout L{};
     const float beam = 11.0f;
-    const float topH = std::clamp(h * 0.24f, 110.0f, 190.0f);
+    const float topH = std::clamp(h * 0.23f, 105.0f, 180.0f);
     const float leftW = 124.0f;
-    const float rightW = leftW * 2.0f; // 248 px (2x of left strip)
+    const float rightW = leftW * 2.0f;
 
     L.topWaveform = D2D1::RectF(0.0f, 0.0f, w, topH);
     L.hDivider = D2D1::RectF(0.0f, topH, w, topH + beam);
@@ -120,12 +121,11 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.leftMaster = D2D1::RectF(0.0f, bodyTop, leftW, bodyBottom);
     L.vDividerLeft = D2D1::RectF(leftW, bodyTop, leftW + beam, bodyBottom);
 
-    float rightStart = std::max(leftW + beam + 180.0f, w - rightW);
+    float rightStart = std::max(leftW + beam + 220.0f, w - rightW);
     L.vDividerRight = D2D1::RectF(rightStart - beam, bodyTop, rightStart, bodyBottom);
     L.rightAnalyzers = D2D1::RectF(rightStart, bodyTop, w, bodyBottom);
     L.centerPlugins = D2D1::RectF(leftW + beam, bodyTop, rightStart - beam, bodyBottom);
 
-    // Left Master Strip controls
     float lx = 10.0f;
     float lw = leftW - 20.0f;
     float y = bodyTop + 26.0f;
@@ -146,17 +146,21 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     float faderBottom = std::max(y + 60.0f, bodyBottom - 24.0f);
     L.faderTrack = D2D1::RectF(lx + 18.0f, y, lx + lw - 18.0f, faderBottom);
 
-    // Center 3 VST3 Plugin Slots
-    float cx = L.centerPlugins.left + 18.0f;
-    float cw = std::max(120.0f, (L.centerPlugins.right - L.centerPlugins.left) - 36.0f);
-    float cy = bodyTop + 34.0f;
-    float slotH = std::max(54.0f, (bodyBottom - cy - 36.0f) / 3.0f - 10.0f);
+    // Top bar of center stage: 3 compact VST buttons + active slot BYPASS
+    float cx = L.centerPlugins.left + 10.0f;
+    float cw = (L.centerPlugins.right - L.centerPlugins.left) - 20.0f;
+    float barTop = bodyTop + 8.0f;
+    float barBottom = barTop + 24.0f;
+    float bypW = 64.0f;
+    float tabsAreaW = std::max(120.0f, cw - bypW - 8.0f);
+    float tabW = (tabsAreaW - 8.0f) / 3.0f;
 
     for (int i = 0; i < 3; ++i) {
-        float sy = cy + i * (slotH + 10.0f);
-        L.slotRects[i] = D2D1::RectF(cx, sy, cx + cw, sy + slotH);
-        L.slotBypassRects[i] = D2D1::RectF(cx + cw - 74.0f, sy + 10.0f, cx + cw - 10.0f, sy + 32.0f);
+        float tx = cx + i * (tabW + 4.0f);
+        L.vstTabButtons[i] = D2D1::RectF(tx, barTop, tx + tabW, barBottom);
     }
+    L.vstActiveBypass = D2D1::RectF(cx + cw - bypW, barTop, cx + cw, barBottom);
+    L.pluginViewArea = D2D1::RectF(cx, barBottom + 8.0f, cx + cw, bodyBottom - 10.0f);
 
     return L;
 }
@@ -169,7 +173,7 @@ void Direct2DRenderer::drawText(const std::wstring& text, const D2D1_RECT_F& rec
     rt->DrawText(text.c_str(), static_cast<UINT32>(text.size()), fmt, rect, brush);
 }
 
-void Direct2DRenderer::render(const Master::AudioEngine& engine) {
+void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot) {
     if (!createDeviceResources()) return;
 
     D2D1_SIZE_F sz = rt->GetSize();
@@ -197,8 +201,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     float wfHalfH = 0.46f * (wfBottom - wfTop);
 
     D2D1_RECT_F wfHeader = D2D1::RectF(wfLeft, 3.0f, wfRight, 22.0f);
-    std::string fname = engine.getLoadedFileName();
-    std::wstring wname(fname.begin(), fname.end());
+    std::wstring wname = toWideSafe(engine.getLoadedFileName());
     drawText(L"TRACK // " + wname + L"  [" + toWideSafe(engine.getDeviceName()) + L"]", wfHeader, brCosmicSage, false, true);
     rt->DrawLine(D2D1::Point2F(wfLeft, wfMidY), D2D1::Point2F(wfRight, wfMidY), brMatrixDark, 1.0f);
 
@@ -255,12 +258,13 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
         rt->DrawLine(D2D1::Point2F(L.faderTrack.left - 6.0f, mY), D2D1::Point2F(L.faderTrack.left - 1.0f, mY), brCosmicSage, 1.0f);
         rt->DrawLine(D2D1::Point2F(L.faderTrack.right + 1.0f, mY), D2D1::Point2F(L.faderTrack.right + 6.0f, mY), brCosmicSage, 1.0f);
     }
+
     float trackCenterX = 0.5f * (L.faderTrack.left + L.faderTrack.right);
     rt->FillRectangle(D2D1::RectF(trackCenterX - 3.0f, L.faderTrack.top, trackCenterX + 3.0f, L.faderTrack.bottom), brDarkSlot);
     rt->DrawRectangle(L.faderTrack, brCosmicSage, 0.8f);
 
     double volDb = fader.getVolumeDb();
-    float normPos = std::clamp(static_cast<float>((volDb - (-60.0)) / (6.0 - (-60.0))), 0.0f, 1.0f);
+    float normPos = std::clamp(static_cast<float>((volDb - (-60.0)) / 66.0), 0.0f, 1.0f);
     float capY = L.faderTrack.bottom - normPos * (L.faderTrack.bottom - L.faderTrack.top);
 
     D2D1_RECT_F capRect = D2D1::RectF(L.faderTrack.left - 8.0f, capY - 10.0f, L.faderTrack.right + 8.0f, capY + 10.0f);
@@ -271,29 +275,28 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     swprintf_s(buf, L"%+.1f dB", volDb);
     drawText(buf, D2D1::RectF(L.leftMaster.left, L.faderTrack.bottom + 2.0f, L.leftMaster.right, L.leftMaster.bottom - 2.0f), brDustyRose, true, true);
 
+    // Center FX Chain: 3 compact top buttons (VST 1 / 2 / 3) + clean plugin view window
     const auto& vst = bus.getVST3();
-    drawText(L"MASTERING INSERT RACK // 3x VST3 CHAIN (64-BIT)",
-        D2D1::RectF(L.centerPlugins.left + 18.0f, L.centerPlugins.top + 6.0f, L.centerPlugins.right - 18.0f, L.centerPlugins.top + 26.0f),
-        brLilacHighlight, false, false);
-
-    for (size_t i = 0; i < 3; ++i) {
+    for (int i = 0; i < 3; ++i) {
         const auto& slot = vst.getSlot(i);
-        bool byp = vst.isBypassed(i);
-        rt->FillRectangle(L.slotRects[i], brDarkSlot);
-        rt->DrawRectangle(L.slotRects[i], slot.loaded && !byp ? brLilacHighlight : brPurpleNebula, 1.5f);
-
-        std::wstring sname(slot.name.begin(), slot.name.end());
-        swprintf_s(buf, L"SLOT %zu // ", i + 1);
-        D2D1_RECT_F titleR = D2D1::RectF(L.slotRects[i].left + 12.0f, L.slotRects[i].top + 8.0f, L.slotBypassRects[i].left - 8.0f, L.slotRects[i].top + 30.0f);
-        drawText(std::wstring(buf) + sname, titleR, slot.loaded ? brDustyRose : brCosmicSage, false, false);
-
-        std::wstring subInfo = slot.loaded ? L"Status: Loaded (Click slot to load .vst3)" : L"Status: Empty (Click slot to browse .vst3)";
-        D2D1_RECT_F subR = D2D1::RectF(L.slotRects[i].left + 12.0f, L.slotRects[i].top + 30.0f, L.slotRects[i].right - 12.0f, L.slotRects[i].bottom - 6.0f);
-        drawText(subInfo, subR, brCosmicSage, false, true);
-
-        drawBtn(L.slotBypassRects[i], byp ? L"BYPASS" : L"ACTIVE", byp, brNeonPulsar);
+        bool isSelected = (activeSlot == i);
+        std::wstring label = L"VST " + std::to_wstring(i + 1);
+        if (slot.loaded) {
+            label += L": " + toWideSafe(slot.name);
+        }
+        rt->FillRectangle(L.vstTabButtons[i], isSelected ? brLilacHighlight : brDarkSlot);
+        rt->DrawRectangle(L.vstTabButtons[i], isSelected ? brDustyRose : brPurpleNebula, 1.2f);
+        drawText(label, L.vstTabButtons[i], isSelected ? brSwampBg : (slot.loaded ? brDustyRose : brCosmicSage), true, true);
     }
 
+    bool activeByp = vst.isBypassed(static_cast<size_t>(std::clamp(activeSlot, 0, 2)));
+    drawBtn(L.vstActiveBypass, activeByp ? L"BYP" : L"ON", activeByp, brNeonPulsar);
+
+    // Clean plugin canvas area
+    rt->FillRectangle(L.pluginViewArea, brDarkSlot);
+    rt->DrawRectangle(L.pluginViewArea, brPurpleNebula, 1.0f);
+
+    // Right CRT Analyzer
     float ax = L.rightAnalyzers.left + 12.0f;
     float aw = (L.rightAnalyzers.right - L.rightAnalyzers.left) - 24.0f;
     float ay = L.rightAnalyzers.top + 6.0f;
@@ -302,8 +305,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     ay += 24.0f;
 
     float scopeH = 95.0f;
-    D2D1_RECT_F scopeBox = D2D1::RectF(ax, ay, ax + aw, ay + scopeH);
-    rt->DrawRectangle(scopeBox, brMatrixDark, 1.2f);
+    rt->DrawRectangle(D2D1::RectF(ax, ay, ax + aw, ay + scopeH), brMatrixDark, 1.2f);
     float scMidY = ay + scopeH * 0.5f;
     rt->DrawLine(D2D1::Point2F(ax, scMidY), D2D1::Point2F(ax + aw, scMidY), brMatrixDark, 0.8f);
 
@@ -357,6 +359,3 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
 }
 
 }} // namespace HitHand::UI
-
-
-

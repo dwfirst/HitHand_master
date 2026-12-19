@@ -84,20 +84,67 @@ bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int
         WS_EX_ACCEPTFILES,
         wc.lpszClassName,
         L"HitHand Master // 64-Bit Analog Mastering Console",
-        WS_OVERLAPPEDWINDOW,
+        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1180, 680,
         nullptr, nullptr, hInstance, this
     );
-    if (!hwnd) return false; if (engine) engine->setHostWindow(hwnd);
+    if (!hwnd) return false;
+    if (engine) engine->setHostWindow(hwnd);
+
+    pluginHostHwnd = CreateWindowExW(
+        0,
+        L"STATIC",
+        nullptr,
+        WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+        0, 0, 100, 100,
+        hwnd, nullptr, hInstance, nullptr
+    );
 
     DragAcceptFiles(hwnd, TRUE);
     buildMainMenu();
     if (!renderer.init(hwnd)) return false;
+    updatePluginHostBounds();
 
     SetTimer(hwnd, 1, 16, nullptr);
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
     return true;
+}
+
+void MainWindow::updatePluginHostBounds() {
+    if (!hwnd || !pluginHostHwnd) return;
+    RECT rc{};
+    GetClientRect(hwnd, &rc);
+    ConsoleLayout L = renderer.computeLayout(static_cast<float>(rc.right), static_cast<float>(rc.bottom));
+    int px = static_cast<int>(L.pluginViewArea.left) + 1;
+    int py = static_cast<int>(L.pluginViewArea.top) + 1;
+    int pw = std::max(10, static_cast<int>(L.pluginViewArea.right - L.pluginViewArea.left) - 2);
+    int ph = std::max(10, static_cast<int>(L.pluginViewArea.bottom - L.pluginViewArea.top) - 2);
+    MoveWindow(pluginHostHwnd, px, py, pw, ph, TRUE);
+
+    if (engine) {
+        auto& vst = engine->getMasterBus().getVST3();
+        if (vst.getSlot(activePluginSlot).loaded) {
+            ShowWindow(pluginHostHwnd, SW_SHOW);
+            vst.resizeSlotEditor(activePluginSlot, pw, ph);
+        } else {
+            ShowWindow(pluginHostHwnd, SW_HIDE);
+        }
+    }
+}
+
+void MainWindow::switchActivePluginSlot(int slotIndex) {
+    if (!engine || slotIndex < 0 || slotIndex >= 3) return;
+    auto& vst = engine->getMasterBus().getVST3();
+    if (activePluginSlot != slotIndex) {
+        vst.detachSlotEditor(activePluginSlot);
+        activePluginSlot = slotIndex;
+        if (vst.getSlot(activePluginSlot).loaded) {
+            vst.attachSlotEditor(activePluginSlot, pluginHostHwnd);
+        }
+    }
+    updatePluginHostBounds();
+    InvalidateRect(hwnd, nullptr, FALSE);
 }
 
 void MainWindow::buildMainMenu() {
@@ -116,6 +163,20 @@ void MainWindow::buildMainMenu() {
     AppendMenuW(hTrans, MF_STRING, ID_TRANS_STOP, L"&Stop & Rewind");
     AppendMenuW(hMenuBar, MF_POPUP, reinterpret_cast<UINT_PTR>(hTrans), L"&Transport");
 
+    HMENU hAudio = CreatePopupMenu();
+    auto asioDrivers = ASIO::ASIOHost::enumerateAsioDrivers();
+    int activeIdx = engine ? engine->getActiveDriverIndex() : -1;
+    for (size_t i = 0; i < asioDrivers.size(); ++i) {
+        UINT flags = MF_STRING | ((activeIdx == static_cast<int>(i)) ? MF_CHECKED : 0);
+        std::wstring wdrv = L"ASIO: " + utf8ToWide(asioDrivers[i].name);
+        AppendMenuW(hAudio, flags, ID_AUDIO_ASIO_BASE + static_cast<WORD>(i), wdrv.c_str());
+    }
+    if (!asioDrivers.empty()) AppendMenuW(hAudio, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(hAudio, MF_STRING | ((activeIdx == -1) ? MF_CHECKED : 0), ID_AUDIO_WIN_FALLBACK, L"Windows 24-Bit Direct Out (Fallback)");
+    AppendMenuW(hAudio, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(hAudio, MF_STRING, ID_AUDIO_PANEL, L"Open ASIO &Control Panel...");
+    AppendMenuW(hMenuBar, MF_POPUP, reinterpret_cast<UINT_PTR>(hAudio), L"&Audio");
+
     HMENU hMaster = CreatePopupMenu();
     AppendMenuW(hMaster, MF_STRING, ID_MSTR_RESET_EQ, L"&Reset 3-Band EQ");
     AppendMenuW(hMaster, MF_STRING, ID_MSTR_EQ_BYP, L"Toggle &EQ Bypass");
@@ -132,20 +193,6 @@ void MainWindow::buildMainMenu() {
     AppendMenuW(hSlots, MF_STRING, ID_SLOT_SET_DIR, L"Set Custom VST3 &Folder...");
     AppendMenuW(hSlots, MF_STRING, ID_SLOT_RESCAN, L"&Rescan VST3 Plugins");
     AppendMenuW(hMenuBar, MF_POPUP, reinterpret_cast<UINT_PTR>(hSlots), L"&Slots");
-
-    HMENU hAudio = CreatePopupMenu();
-    auto asioDrivers = ASIO::ASIOHost::enumerateAsioDrivers();
-    int activeIdx = engine ? engine->getActiveDriverIndex() : -1;
-    for (size_t i = 0; i < asioDrivers.size(); ++i) {
-        UINT flags = MF_STRING | ((activeIdx == static_cast<int>(i)) ? MF_CHECKED : 0);
-        std::wstring wdrv = L"ASIO: " + utf8ToWide(asioDrivers[i].name);
-        AppendMenuW(hAudio, flags, ID_AUDIO_ASIO_BASE + static_cast<WORD>(i), wdrv.c_str());
-    }
-    if (!asioDrivers.empty()) AppendMenuW(hAudio, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(hAudio, MF_STRING | ((activeIdx == -1) ? MF_CHECKED : 0), ID_AUDIO_WIN_FALLBACK, L"Windows 24-Bit Direct Out (Fallback)");
-    AppendMenuW(hAudio, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(hAudio, MF_STRING, ID_AUDIO_PANEL, L"Open ASIO &Control Panel...");
-    AppendMenuW(hMenuBar, MF_POPUP, reinterpret_cast<UINT_PTR>(hAudio), L"&Audio");
 
     SetMenu(hwnd, hMenuBar);
 }
@@ -176,6 +223,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
         case WM_SIZE:
             renderer.resize(LOWORD(lParam), HIWORD(lParam));
+            updatePluginHostBounds();
             return 0;
         case WM_TIMER:
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -183,7 +231,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            if (engine) renderer.render(*engine);
+            if (engine) renderer.render(*engine, activePluginSlot);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -236,22 +284,13 @@ void MainWindow::handleDropFiles(HDROP hDrop) {
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
         if (ext == ".wav") {
             if (!engine->loadFile(wideToUtf8(filePath))) {
-                MessageBoxW(hwnd, L"Unsupported WAV format (use 16/24/32-bit PCM or Float WAV).", L"HitHand Master", MB_ICONWARNING);
+                MessageBoxW(hwnd, L"Unsupported WAV format.", L"HitHand Master", MB_ICONWARNING);
             }
         } else if (ext == ".vst3") {
-            POINT pt{};
-            DragQueryPoint(hDrop, &pt);
-            RECT rc{};
-            GetClientRect(hwnd, &rc);
-            ConsoleLayout L = renderer.computeLayout(static_cast<float>(rc.right), static_cast<float>(rc.bottom));
-            size_t targetSlot = 0;
-            for (size_t i = 0; i < 3; ++i) {
-                if (ptInRectF(static_cast<float>(pt.x), static_cast<float>(pt.y), L.slotRects[i])) {
-                    targetSlot = i;
-                    break;
-                }
-            }
-            engine->getMasterBus().getVST3().loadPlugin(targetSlot, wideToUtf8(filePath));
+            auto& vst = engine->getMasterBus().getVST3();
+            vst.detachSlotEditor(activePluginSlot);
+            vst.loadPlugin(activePluginSlot, wideToUtf8(filePath), pluginHostHwnd);
+            updatePluginHostBounds();
         }
     }
     DragFinish(hDrop);
@@ -261,15 +300,16 @@ void MainWindow::handleDropFiles(HDROP hDrop) {
 void MainWindow::handleCommand(WORD cmdId) {
     if (!engine) return;
     auto& bus = engine->getMasterBus();
+    auto& vst = bus.getVST3();
+
     if (cmdId >= ID_AUDIO_ASIO_BASE) {
-        int drvIdx = static_cast<int>(cmdId - ID_AUDIO_ASIO_BASE);
-        engine->selectAudioDriver(drvIdx, hwnd);
+        engine->selectAudioDriver(static_cast<int>(cmdId - ID_AUDIO_ASIO_BASE), hwnd);
         buildMainMenu();
         DrawMenuBar(hwnd);
         return;
     }
     if (cmdId == ID_AUDIO_WIN_FALLBACK) {
-        engine->selectAudioDriver(-1);
+        engine->selectAudioDriver(-1, hwnd);
         buildMainMenu();
         DrawMenuBar(hwnd);
         return;
@@ -280,9 +320,12 @@ void MainWindow::handleCommand(WORD cmdId) {
     }
     if (cmdId >= ID_POPUP_CATALOG_BASE) {
         size_t idx = cmdId - ID_POPUP_CATALOG_BASE;
-        const auto& cat = bus.getVST3().getDiscoveredPlugins();
+        const auto& cat = vst.getDiscoveredPlugins();
         if (idx < cat.size()) {
-            bus.getVST3().loadPlugin(activePopupSlot, cat[idx].path);
+            vst.detachSlotEditor(activePluginSlot);
+            activePluginSlot = static_cast<int>(activePopupSlot);
+            vst.loadPlugin(activePopupSlot, cat[idx].path, pluginHostHwnd);
+            updatePluginHostBounds();
         }
         return;
     }
@@ -301,14 +344,17 @@ void MainWindow::handleCommand(WORD cmdId) {
         case ID_MSTR_EQ_BYP: bus.getEQ().setBypass(!bus.getEQ().isBypassed()); break;
         case ID_MSTR_MONO: bus.setMono(!bus.isMono()); break;
         case ID_MSTR_DIM: bus.setDim(!bus.isDim()); break;
-        case ID_MSTR_VST_BYP: bus.getVST3().setGlobalBypass(!bus.getVST3().isGlobalBypassed()); break;
+        case ID_MSTR_VST_BYP: vst.setGlobalBypass(!vst.isGlobalBypassed()); break;
         case ID_SLOT_LOAD_1: openVstDialog(0); break;
         case ID_SLOT_LOAD_2: openVstDialog(1); break;
         case ID_SLOT_LOAD_3: openVstDialog(2); break;
         case ID_SLOT_SET_DIR: selectCustomVstFolder(); break;
-        case ID_SLOT_RESCAN: bus.getVST3().rescanPlugins(); break;
+        case ID_SLOT_RESCAN: vst.rescanPlugins(); break;
         case ID_POPUP_BROWSE: openVstDialog(activePopupSlot); break;
-        case ID_POPUP_UNLOAD: bus.getVST3().unloadPlugin(activePopupSlot); break;
+        case ID_POPUP_UNLOAD:
+            vst.unloadPlugin(activePopupSlot);
+            updatePluginHostBounds();
+            break;
         case ID_POPUP_SET_DIR: selectCustomVstFolder(); break;
     }
 }
@@ -322,7 +368,7 @@ void MainWindow::showSlotPopupMenu(size_t slotIndex, int screenX, int screenY) {
     if (cat.empty()) {
         AppendMenuW(hPop, MF_STRING | MF_GRAYED, 0, L"(No VST3 plugins cached - set folder below)");
     } else {
-        size_t limit = std::min<size_t>(cat.size(), 40);
+        size_t limit = std::min<size_t>(cat.size(), 45);
         for (size_t i = 0; i < limit; ++i) {
             std::wstring wname = utf8ToWide(cat[i].name);
             AppendMenuW(hPop, MF_STRING, ID_POPUP_CATALOG_BASE + static_cast<WORD>(i), wname.c_str());
@@ -363,6 +409,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     float fx = static_cast<float>(x);
     float fy = static_cast<float>(y);
     auto& bus = engine->getMasterBus();
+    auto& vst = bus.getVST3();
 
     if (!rightButton && ptInRectF(fx, fy, L.topWaveform)) { scrubbingWave = true; handleMouseMove(x, y); return; }
     if (!rightButton && ptInRectF(fx, fy, L.btnPlay)) { engine->togglePlay(); return; }
@@ -383,15 +430,20 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         return;
     }
 
-    for (size_t i = 0; i < 3; ++i) {
-        if (ptInRectF(fx, fy, L.slotBypassRects[i])) { bus.getVST3().setBypass(i, !bus.getVST3().isBypassed(i)); return; }
-        if (ptInRectF(fx, fy, L.slotRects[i])) {
-            if (rightButton) {
-                bus.getVST3().unloadPlugin(i);
-            } else {
+    if (!rightButton && ptInRectF(fx, fy, L.vstActiveBypass)) {
+        vst.setBypass(activePluginSlot, !vst.isBypassed(activePluginSlot));
+        return;
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        if (ptInRectF(fx, fy, L.vstTabButtons[i])) {
+            if (rightButton || !vst.getSlot(i).loaded) {
+                switchActivePluginSlot(i);
                 POINT pt{ x, y };
                 ClientToScreen(hwnd, &pt);
                 showSlotPopupMenu(i, pt.x, pt.y);
+            } else {
+                switchActivePluginSlot(i);
             }
             return;
         }
@@ -478,12 +530,12 @@ void MainWindow::openVstDialog(size_t slotIndex) {
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     if (GetOpenFileNameW(&ofn) && engine) {
-        engine->getMasterBus().getVST3().loadPlugin(slotIndex, wideToUtf8(fileBuf));
+        auto& vst = engine->getMasterBus().getVST3();
+        vst.detachSlotEditor(activePluginSlot);
+        activePluginSlot = static_cast<int>(slotIndex);
+        vst.loadPlugin(slotIndex, wideToUtf8(fileBuf), pluginHostHwnd);
+        updatePluginHostBounds();
     }
 }
 
 }} // namespace HitHand::UI
-
-
-
-

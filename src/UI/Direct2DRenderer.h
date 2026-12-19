@@ -26,8 +26,10 @@ struct ConsoleLayout {
     D2D1_RECT_F btnMono{};
     D2D1_RECT_F btnDim{};
     D2D1_RECT_F faderTrack{};
-    D2D1_RECT_F slotRects[3]{};
-    D2D1_RECT_F slotBypassRects[3]{};
+
+    D2D1_RECT_F vstTabButtons[3]{};
+    D2D1_RECT_F vstActiveBypass{};
+    D2D1_RECT_F pluginViewArea{};
 };
 
 class Direct2DRenderer {
@@ -40,7 +42,7 @@ public:
     void resize(UINT width, UINT height);
 
     ConsoleLayout computeLayout(float width, float height) const;
-    void render(const Master::AudioEngine& engine);
+    void render(const Master::AudioEngine& engine, int activeSlot);
 
 private:
     bool createDeviceResources();
@@ -54,9 +56,9 @@ private:
     IDWriteTextFormat* fontMain = nullptr;
     IDWriteTextFormat* fontSmall = nullptr;
 
-    ID2D1SolidColorBrush* brDeepSpace = nullptr;      // #212F3E center plugin stage
-    ID2D1SolidColorBrush* brPurpleNebula = nullptr;   // #5E4E75 smoky lilac 10px beams
-    ID2D1SolidColorBrush* brLilacHighlight = nullptr; // #8B75AB beam edge & headers
+    ID2D1SolidColorBrush* brDeepSpace = nullptr;      // #212F3E center stage
+    ID2D1SolidColorBrush* brPurpleNebula = nullptr;   // #5A4B6E smoky lilac 11px beams
+    ID2D1SolidColorBrush* brLilacHighlight = nullptr; // #8B75AB active tab & beam border
     ID2D1SolidColorBrush* brCosmicSage = nullptr;     // #94AE95 sage text & grids
     ID2D1SolidColorBrush* brNeonPulsar = nullptr;     // #F06FCF active switches
     ID2D1SolidColorBrush* brDustyRose = nullptr;      // #E9A0A1 secondary metadata
@@ -66,9 +68,9 @@ private:
     ID2D1SolidColorBrush* brAcidNeon = nullptr;       // #00FF2B pure impulse / cursor
     ID2D1SolidColorBrush* brHotScarlet = nullptr;     // #FF4646 peak / clip
     ID2D1SolidColorBrush* brSignalRed = nullptr;      // #CE3F3C hot zone
-    ID2D1SolidColorBrush* brMasterGrey = nullptr;     // #2A2E35 left master strip
-    ID2D1SolidColorBrush* brFaderCap = nullptr;       // #7C848E console fader cap
-    ID2D1SolidColorBrush* brDarkSlot = nullptr;       // #18232E plugin rack slot
+    ID2D1SolidColorBrush* brMasterGrey = nullptr;     // #2B2F36 left master strip
+    ID2D1SolidColorBrush* brFaderCap = nullptr;       // #88919E console fader cap
+    ID2D1SolidColorBrush* brDarkSlot = nullptr;       // #18232E dark recess
 
     std::vector<float> cachedMin;
     std::vector<float> cachedMax;
