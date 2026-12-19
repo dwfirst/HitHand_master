@@ -218,3 +218,89 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
 
 
 
+
+void Master::AudioEngine::setSelection(size_t startFrame, size_t endFrame) {
+    if (startFrame > endFrame) std::swap(startFrame, endFrame);
+    selStart.store(startFrame, std::memory_order_release);
+    selEnd.store(endFrame, std::memory_order_release);
+}
+
+void Master::AudioEngine::trimToSelection() {
+    std::lock_guard<std::mutex> lock(trackMutex);
+    size_t total = trackBuffer.frames();
+    size_t s = std::min(selStart.load(std::memory_order_acquire), total);
+    size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
+    if (e <= s + 16) return;
+    undoBuffer = trackBuffer;
+    Core::AudioBuffer trimmed;
+    trimmed.sampleRate = trackBuffer.sampleRate;
+    trimmed.channels = trackBuffer.channels;
+    trimmed.resize(e - s);
+    for (size_t i = s; i < e; ++i) {
+        trimmed.left[i - s] = trackBuffer.left[i];
+        trimmed.right[i - s] = trackBuffer.right[i];
+    }
+    trackBuffer = std::move(trimmed);
+    playhead.store(0, std::memory_order_release);
+    selStart.store(0, std::memory_order_release);
+    selEnd.store(0, std::memory_order_release);
+}
+
+void Master::AudioEngine::splitAtPlayhead() {
+    std::lock_guard<std::mutex> lock(trackMutex);
+    size_t total = trackBuffer.frames();
+    size_t pos = std::min(playhead.load(std::memory_order_acquire), total);
+    if (pos < 16 || pos >= total - 16) return;
+    undoBuffer = trackBuffer;
+    selStart.store(pos, std::memory_order_release);
+    selEnd.store(total, std::memory_order_release);
+}
+
+void Master::AudioEngine::applyFadeIn() {
+    std::lock_guard<std::mutex> lock(trackMutex);
+    size_t total = trackBuffer.frames();
+    if (total < 16) return;
+    undoBuffer = trackBuffer;
+    size_t s = std::min(selStart.load(std::memory_order_acquire), total);
+    size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
+    if (e <= s + 16) {
+        s = 0;
+        e = std::min<size_t>(total, sampleRate * 2);
+    }
+    size_t len = e - s;
+    for (size_t i = 0; i < len; ++i) {
+        double g = static_cast<double>(i) / static_cast<double>(len);
+        g = g * g;
+        trackBuffer.left[s + i] *= g;
+        trackBuffer.right[s + i] *= g;
+    }
+}
+
+void Master::AudioEngine::applyFadeOut() {
+    std::lock_guard<std::mutex> lock(trackMutex);
+    size_t total = trackBuffer.frames();
+    if (total < 16) return;
+    undoBuffer = trackBuffer;
+    size_t s = std::min(selStart.load(std::memory_order_acquire), total);
+    size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
+    if (e <= s + 16) {
+        e = total;
+        s = (total > sampleRate * 2) ? (total - sampleRate * 2) : 0;
+    }
+    size_t len = e - s;
+    for (size_t i = 0; i < len; ++i) {
+        double g = 1.0 - (static_cast<double>(i) / static_cast<double>(len));
+        g = g * g;
+        trackBuffer.left[s + i] *= g;
+        trackBuffer.right[s + i] *= g;
+    }
+}
+
+void Master::AudioEngine::undoEdit() {
+    std::lock_guard<std::mutex> lock(trackMutex);
+    if (undoBuffer.frames() == 0) return;
+    std::swap(trackBuffer, undoBuffer);
+    playhead.store(0, std::memory_order_release);
+    selStart.store(0, std::memory_order_release);
+    selEnd.store(0, std::memory_order_release);
+}

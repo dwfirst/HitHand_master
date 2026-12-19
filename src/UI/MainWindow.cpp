@@ -1,7 +1,6 @@
 #include "MainWindow.h"
 #include <windowsx.h>
 #include <commdlg.h>
-#include <shellapi.h>
 #include <shlobj.h>
 #include <algorithm>
 #include <cmath>
@@ -59,16 +58,14 @@ std::wstring utf8ToWide(const std::string& str) {
 }
 } // namespace
 
-MainWindow::~MainWindow() {
-    renderer.shutdown();
-}
+MainWindow::~MainWindow() { renderer.shutdown(); }
 
 bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int nCmdShow) {
     engine = enginePtr;
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(WNDCLASSEXW);
-    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
     wc.lpfnWndProc = &MainWindow::staticWndProc;
     wc.hInstance = hInstance;
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
@@ -85,17 +82,26 @@ bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int
         wc.lpszClassName,
         L"HitHand Master // 64-Bit Analog Mastering Console",
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-        CW_USEDEFAULT, CW_USEDEFAULT, 1180, 680,
+        CW_USEDEFAULT, CW_USEDEFAULT, 1220, 700,
         nullptr, nullptr, hInstance, this
     );
     if (!hwnd) return false;
     if (engine) engine->setHostWindow(hwnd);
 
+    WNDCLASSEXW pwc{};
+    pwc.cbSize = sizeof(WNDCLASSEXW);
+    pwc.lpfnWndProc = DefWindowProcW;
+    pwc.hInstance = hInstance;
+    pwc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    pwc.hbrBackground = CreateSolidBrush(RGB(18, 26, 34));
+    pwc.lpszClassName = L"HitHandPluginCanvasClass";
+    RegisterClassExW(&pwc);
+
     pluginHostHwnd = CreateWindowExW(
         0,
-        wc.lpszClassName,
+        pwc.lpszClassName,
         nullptr,
-        WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+        WS_CHILD | WS_CLIPCHILDREN,
         0, 0, 100, 100,
         hwnd, nullptr, hInstance, nullptr
     );
@@ -116,10 +122,10 @@ void MainWindow::updatePluginHostBounds() {
     RECT rc{};
     GetClientRect(hwnd, &rc);
     ConsoleLayout L = renderer.computeLayout(static_cast<float>(rc.right), static_cast<float>(rc.bottom));
-    int px = static_cast<int>(L.pluginViewArea.left) + 1;
-    int py = static_cast<int>(L.pluginViewArea.top) + 1;
-    int pw = std::max(10, static_cast<int>(L.pluginViewArea.right - L.pluginViewArea.left) - 2);
-    int ph = std::max(10, static_cast<int>(L.pluginViewArea.bottom - L.pluginViewArea.top) - 2);
+    int px = static_cast<int>(L.pluginViewArea.left) + 2;
+    int py = static_cast<int>(L.pluginViewArea.top) + 2;
+    int pw = std::max(10, static_cast<int>(L.pluginViewArea.right - L.pluginViewArea.left) - 4);
+    int ph = std::max(10, static_cast<int>(L.pluginViewArea.bottom - L.pluginViewArea.top) - 4);
     MoveWindow(pluginHostHwnd, px, py, pw, ph, TRUE);
 
     if (engine) {
@@ -139,7 +145,7 @@ void MainWindow::switchActivePluginSlot(int slotIndex) {
     if (activePluginSlot != slotIndex) {
         vst.detachSlotEditor(activePluginSlot);
         activePluginSlot = slotIndex;
-        if (vst.getSlot(activePluginSlot).loaded && vst.getSlot(activePluginSlot).hasEditor) {
+        if (vst.getSlot(activePluginSlot).loaded) {
             vst.attachSlotEditor(activePluginSlot, pluginHostHwnd);
         }
     }
@@ -231,7 +237,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            if (engine) renderer.render(*engine, activePluginSlot);
+            if (engine) renderer.render(*engine, activePluginSlot, activeEditTool);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -245,7 +251,11 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             if (wParam == VK_SPACE && engine) { engine->togglePlay(); return 0; }
             if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'O') { openWavDialog(); return 0; }
             if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'S') { saveWavDialog(); return 0; }
+            if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'Z' && engine) { engine->undoEdit(); return 0; }
             break;
+        case WM_LBUTTONDBLCLK:
+            handleDoubleClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            return 0;
         case WM_LBUTTONDOWN:
             SetCapture(hwnd);
             handleMouseDown(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), false);
@@ -259,6 +269,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_LBUTTONUP:
             draggingFader = false;
             scrubbingWave = false;
+            draggingKnob = -1;
             ReleaseCapture();
             return 0;
         case WM_MOUSEWHEEL: {
@@ -401,6 +412,21 @@ void MainWindow::selectCustomVstFolder() {
     }
 }
 
+void MainWindow::handleDoubleClick(int x, int y) {
+    if (!engine) return;
+    RECT rc{};
+    GetClientRect(hwnd, &rc);
+    ConsoleLayout L = renderer.computeLayout(static_cast<float>(rc.right), static_cast<float>(rc.bottom));
+    float fx = static_cast<float>(x);
+    float fy = static_cast<float>(y);
+    auto& bus = engine->getMasterBus();
+
+    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, 0.0); return; }
+    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.8); return; }
+    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, 0.0); return; }
+    if (ptInRectF(fx, fy, L.faderTrack)) { bus.getFader().setVolumeDb(0.0); return; }
+}
+
 void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     if (!engine) return;
     RECT rc{};
@@ -411,19 +437,48 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     auto& bus = engine->getMasterBus();
     auto& vst = bus.getVST3();
 
-    if (!rightButton && ptInRectF(fx, fy, L.topWaveform)) { scrubbingWave = true; handleMouseMove(x, y); return; }
+    if (!rightButton) {
+        if (ptInRectF(fx, fy, L.toolSel))     { activeEditTool = 0; return; }
+        if (ptInRectF(fx, fy, L.toolSplit))   { activeEditTool = 1; engine->splitAtPlayhead(); return; }
+        if (ptInRectF(fx, fy, L.toolTrim))    { engine->trimToSelection(); return; }
+        if (ptInRectF(fx, fy, L.toolFadeIn))  { engine->applyFadeIn(); return; }
+        if (ptInRectF(fx, fy, L.toolFadeOut)) { engine->applyFadeOut(); return; }
+        if (ptInRectF(fx, fy, L.toolUndo))    { engine->undoEdit(); return; }
+    }
+
+    if (!rightButton && ptInRectF(fx, fy, L.topWaveform)) {
+        float wfLeft = L.topWaveform.left + 10.0f;
+        float wfRight = L.topWaveform.right - 10.0f;
+        float ratio = std::clamp((fx - wfLeft) / std::max(1.0f, wfRight - wfLeft), 0.0f, 1.0f);
+        size_t target = static_cast<size_t>(ratio * engine->getTotalFrames());
+        engine->setPlayhead(target);
+        if (activeEditTool == 1) {
+            engine->splitAtPlayhead();
+        } else {
+            scrubbingWave = true;
+            selAnchorFrame = target;
+            engine->setSelection(target, target);
+        }
+        return;
+    }
+
     if (!rightButton && ptInRectF(fx, fy, L.btnPlay)) { engine->togglePlay(); return; }
     if (!rightButton && ptInRectF(fx, fy, L.btnStop)) { engine->stop(); return; }
     if (!rightButton && ptInRectF(fx, fy, L.btnEqBypass)) { bus.getEQ().setBypass(!bus.getEQ().isBypassed()); return; }
     if (!rightButton && ptInRectF(fx, fy, L.btnMono)) { bus.setMono(!bus.isMono()); return; }
     if (!rightButton && ptInRectF(fx, fy, L.btnDim)) { bus.setDim(!bus.isDim()); return; }
 
-    double delta = rightButton ? -0.5 : 0.5;
-    if (ptInRectF(fx, fy, L.btnEqLow)) { bus.getEQ().setLowShelf(40.0, std::clamp(bus.getEQ().getLowGain() + delta, -6.0, 6.0)); return; }
-    if (ptInRectF(fx, fy, L.btnEqMid)) { bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + delta, -6.0, 6.0), 0.8); return; }
-    if (ptInRectF(fx, fy, L.btnEqHigh)) { bus.getEQ().setHighShelf(14000.0, std::clamp(bus.getEQ().getHighGain() + delta, -6.0, 6.0)); return; }
+    if (!rightButton) {
+        if (ptInRectF(fx, fy, L.knobEqLow))  { draggingKnob = 0; knobDragStartY = y; knobDragStartVal = bus.getEQ().getLowGain(); return; }
+        if (ptInRectF(fx, fy, L.knobEqMid))  { draggingKnob = 1; knobDragStartY = y; knobDragStartVal = bus.getEQ().getMidGain(); return; }
+        if (ptInRectF(fx, fy, L.knobEqHigh)) { draggingKnob = 2; knobDragStartY = y; knobDragStartVal = bus.getEQ().getHighGain(); return; }
+    } else {
+        if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, 0.0); return; }
+        if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.8); return; }
+        if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, 0.0); return; }
+    }
 
-    D2D1_RECT_F faderHit = D2D1::RectF(L.faderTrack.left - 14.0f, L.faderTrack.top - 12.0f, L.faderTrack.right + 14.0f, L.faderTrack.bottom + 12.0f);
+    D2D1_RECT_F faderHit = D2D1::RectF(L.faderTrack.left - 16.0f, L.faderTrack.top - 14.0f, L.faderTrack.right + 16.0f, L.faderTrack.bottom + 14.0f);
     if (ptInRectF(fx, fy, faderHit)) {
         if (rightButton) bus.getFader().setVolumeDb(0.0);
         else { draggingFader = true; updateFaderFromY(fy); }
@@ -455,12 +510,29 @@ void MainWindow::handleMouseMove(int x, int y) {
     RECT rc{};
     GetClientRect(hwnd, &rc);
     ConsoleLayout L = renderer.computeLayout(static_cast<float>(rc.right), static_cast<float>(rc.bottom));
-    if (draggingFader) updateFaderFromY(static_cast<float>(y));
-    else if (scrubbingWave) {
-        float wfLeft = L.topWaveform.left + 12.0f;
-        float wfRight = L.topWaveform.right - 12.0f;
+
+    if (draggingKnob >= 0) {
+        double sens = (GetKeyState(VK_SHIFT) & 0x8000) ? 0.015 : 0.06;
+        double newVal = std::clamp(knobDragStartVal + (knobDragStartY - y) * sens, -6.0, 6.0);
+        auto& eq = engine->getMasterBus().getEQ();
+        if (draggingKnob == 0) eq.setLowShelf(40.0, newVal);
+        else if (draggingKnob == 1) eq.setMidBell(2500.0, newVal, 0.8);
+        else if (draggingKnob == 2) eq.setHighShelf(14000.0, newVal);
+        return;
+    }
+
+    if (draggingFader) {
+        updateFaderFromY(static_cast<float>(y));
+    } else if (scrubbingWave) {
+        float wfLeft = L.topWaveform.left + 10.0f;
+        float wfRight = L.topWaveform.right - 10.0f;
         float ratio = std::clamp((static_cast<float>(x) - wfLeft) / std::max(1.0f, wfRight - wfLeft), 0.0f, 1.0f);
-        engine->setPlayhead(static_cast<size_t>(ratio * engine->getTotalFrames()));
+        size_t cur = static_cast<size_t>(ratio * engine->getTotalFrames());
+        if (GetKeyState(VK_SHIFT) & 0x8000) {
+            engine->setSelection(selAnchorFrame, cur);
+        } else {
+            engine->setPlayhead(cur);
+        }
     }
 }
 
@@ -475,9 +547,9 @@ void MainWindow::handleMouseWheel(int x, int y, short delta) {
     double dir = (delta > 0) ? step : -step;
     auto& bus = engine->getMasterBus();
 
-    if (ptInRectF(fx, fy, L.btnEqLow)) bus.getEQ().setLowShelf(40.0, std::clamp(bus.getEQ().getLowGain() + dir, -6.0, 6.0));
-    else if (ptInRectF(fx, fy, L.btnEqMid)) bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir, -6.0, 6.0), 0.8);
-    else if (ptInRectF(fx, fy, L.btnEqHigh)) bus.getEQ().setHighShelf(14000.0, std::clamp(bus.getEQ().getHighGain() + dir, -6.0, 6.0));
+    if (ptInRectF(fx, fy, L.knobEqLow))  bus.getEQ().setLowShelf(40.0, std::clamp(bus.getEQ().getLowGain() + dir, -6.0, 6.0));
+    else if (ptInRectF(fx, fy, L.knobEqMid))  bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir, -6.0, 6.0), 0.8);
+    else if (ptInRectF(fx, fy, L.knobEqHigh)) bus.getEQ().setHighShelf(14000.0, std::clamp(bus.getEQ().getHighGain() + dir, -6.0, 6.0));
     else if (ptInRectF(fx, fy, L.leftMaster)) bus.getFader().setVolumeDb(bus.getFader().getVolumeDb() + dir);
 }
 
@@ -539,5 +611,3 @@ void MainWindow::openVstDialog(size_t slotIndex) {
 }
 
 }} // namespace HitHand::UI
-
-

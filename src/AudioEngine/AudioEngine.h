@@ -32,6 +32,14 @@ public:
 
     size_t getPlayhead() const { return playhead.load(std::memory_order_acquire); }
     void setPlayhead(size_t frame);
+    void setSelection(size_t startFrame, size_t endFrame);
+    size_t getSelStart() const { return selStart.load(std::memory_order_acquire); }
+    size_t getSelEnd() const { return selEnd.load(std::memory_order_acquire); }
+    void trimToSelection();
+    void splitAtPlayhead();
+    void applyFadeIn();
+    void applyFadeOut();
+    void undoEdit();
     size_t getTotalFrames() const;
     uint32_t getSampleRate() const { return sampleRate; }
     std::string getLoadedFileName() const { return loadedFileName; }
@@ -62,11 +70,15 @@ private:
     mutable std::mutex trackMutex;
     std::atomic<bool> playing{false};
     std::atomic<size_t> playhead{0};
+    std::atomic<size_t> selStart{0};
+    std::atomic<size_t> selEnd{0};
+    Core::AudioBuffer undoBuffer;
     std::string loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
 
     std::array<std::atomic<float>, kScopeSize> scopeRing{};
 };
 
 }} // namespace HitHand::Master
+
 
 
