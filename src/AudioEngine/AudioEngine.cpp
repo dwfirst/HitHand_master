@@ -1,3 +1,9 @@
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#pragma comment(lib, "mfplat.lib")
+#pragma comment(lib, "mfreadwrite.lib")
+#pragma comment(lib, "mfuuid.lib")
 #include "AudioEngine.h"
 #include <algorithm>
 #include <cmath>
@@ -378,10 +384,176 @@ void AudioEngine::undoEdit() {
     splitFrame.store(0, std::memory_order_release);
 }
 
+
+
+
+
+
+
+
+
+
+bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset) {
+    Core::AudioBuffer srcCopy;
+    uint32_t srcRate = 48000;
+    {
+        std::lock_guard<std::mutex> lock(trackMutex);
+        if (trackBuffer.frames() == 0) return false;
+        srcCopy = trackBuffer;
+        srcRate = sampleRate;
+    }
+
+    uint32_t targetRate = (formatPreset == 0 || formatPreset == 3) ? 44100u : ((formatPreset == 2) ? 96000u : 48000u);
+    size_t srcFrames = srcCopy.frames();
+    size_t dstFrames = static_cast<size_t>(std::llround(static_cast<double>(srcFrames) * targetRate / static_cast<double>(srcRate)));
+    if (dstFrames == 0) return false;
+
+    std::vector<double> resL(dstFrames), resR(dstFrames);
+    for (size_t i = 0; i < dstFrames; ++i) {
+        double pos = static_cast<double>(i) * static_cast<double>(srcRate) / static_cast<double>(targetRate);
+        size_t i0 = std::min(srcFrames - 1, static_cast<size_t>(pos));
+        size_t i1 = std::min(srcFrames - 1, i0 + 1);
+        double frac = pos - static_cast<double>(i0);
+        resL[i] = srcCopy.left[i0] * (1.0 - frac) + srcCopy.left[i1] * frac;
+        resR[i] = srcCopy.right[i0] * (1.0 - frac) + srcCopy.right[i1] * frac;
+    }
+
+    // Offline render through MasterBus (bypassing monitor calibration)
+    MasterBus renderBus;
+    renderBus.setSampleRate(static_cast<double>(targetRate));
+    renderBus.getEQ().setBypass(masterBus.getEQ().isBypassed());
+    renderBus.getEQ().setLowShelf(85.0, masterBus.getEQ().getLowGain());
+    renderBus.getEQ().setMidBell(2200.0, masterBus.getEQ().getMidGain(), 1.1);
+    renderBus.getEQ().setHighShelf(8500.0, masterBus.getEQ().getHighGain());
+    renderBus.setMono(masterBus.isMono());
+    renderBus.setDim(masterBus.isDim());
+    renderBus.setMr4Cal(false);
+    renderBus.getFader().setVolumeDb(masterBus.getFader().getVolumeDb());
+    auto& dstRack = renderBus.getRack();
+    const auto& srcRack = masterBus.getRack();
+    for (int p = 0; p < DSP::kNumRackParams; ++p) dstRack.setParamNormalized(p, srcRack.getParamNormalized(p));
+    for (int m = 0; m < 4; ++m) dstRack.setModuleBypass(m, srcRack.isModuleBypassed(m));
+    dstRack.setRouteMsAfterEq(srcRack.isRouteMsAfterEq());
+    dstRack.setRouteSatBeforeComp(srcRack.isRouteSatBeforeComp());
+    dstRack.setRouteMsLimLink(srcRack.isRouteMsLimLink());
+
+    const uint32_t blk = 1024;
+    for (size_t off = 0; off < dstFrames; off += blk) {
+        uint32_t n = static_cast<uint32_t>(std::min<size_t>(blk, dstFrames - off));
+        renderBus.processStereo(resL.data() + off, resR.data() + off, n);
+    }
+
+    // MP3 320 kbps export via Windows Media Foundation
+    if (formatPreset == 3) {
+        int wlen = MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, nullptr, 0);
+        std::wstring wpath(wlen > 0 ? wlen - 1 : 0, L'\0');
+        if (wlen > 1) MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, wpath.data(), wlen);
+
+        MFStartup(MF_VERSION);
+        IMFSinkWriter* writer = nullptr;
+        bool ok = false;
+        if (SUCCEEDED(MFCreateSinkWriterFromURL(wpath.c_str(), nullptr, nullptr, &writer)) && writer) {
+            IMFMediaType* outType = nullptr;
+            MFCreateMediaType(&outType);
+            outType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+            outType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_MP3);
+            outType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+            outType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
+            outType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 320000 / 8);
+
+            IMFMediaType* inType = nullptr;
+            MFCreateMediaType(&inType);
+            inType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+            inType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+            inType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+            inType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
+            inType->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+            inType->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
+            inType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 44100 * 4);
+
+            DWORD streamIdx = 0;
+            if (SUCCEEDED(writer->AddStream(outType, &streamIdx)) &&
+                SUCCEEDED(writer->SetInputMediaType(streamIdx, inType, nullptr)) &&
+                SUCCEEDED(writer->BeginWriting())) {
+                const size_t chunk = 4096;
+                LONGLONG rtPos = 0;
+                for (size_t off = 0; off < dstFrames; off += chunk) {
+                    size_t n = std::min(chunk, dstFrames - off);
+                    DWORD cb = static_cast<DWORD>(n * 4);
+                    IMFSample* sample = nullptr;
+                    IMFMediaBuffer* buf = nullptr;
+                    if (SUCCEEDED(MFCreateMemoryBuffer(cb, &buf)) && SUCCEEDED(MFCreateSample(&sample))) {
+                        BYTE* ptr = nullptr;
+                        buf->Lock(&ptr, nullptr, nullptr);
+                        int16_t* pcm = reinterpret_cast<int16_t*>(ptr);
+                        for (size_t i = 0; i < n; ++i) {
+                            pcm[i * 2]     = static_cast<int16_t>(std::llround(std::clamp(resL[off + i], -1.0, 1.0) * 32767.0));
+                            pcm[i * 2 + 1] = static_cast<int16_t>(std::llround(std::clamp(resR[off + i], -1.0, 1.0) * 32767.0));
+                        }
+                        buf->Unlock();
+                        buf->SetCurrentLength(cb);
+                        sample->AddBuffer(buf);
+                        LONGLONG dur = static_cast<LONGLONG>(n) * 10000000LL / 44100LL;
+                        sample->SetSampleTime(rtPos);
+                        sample->SetSampleDuration(dur);
+                        rtPos += dur;
+                        writer->WriteSample(streamIdx, sample);
+                        sample->Release();
+                        buf->Release();
+                    }
+                }
+                writer->Finalize();
+                ok = true;
+            }
+            if (inType) inType->Release();
+            if (outType) outType->Release();
+            writer->Release();
+        }
+        MFShutdown();
+        return ok;
+    }
+
+    // Native WAV Writer: 0 = 16-bit PCM, 1 = 24-bit PCM, 2 = 32-bit IEEE Float
+    FILE* fp = nullptr;
+    fopen_s(&fp, path.c_str(), "wb");
+    if (!fp) return false;
+
+    uint16_t audioFmt = (formatPreset == 2) ? 3u : 1u;
+    uint16_t bitsPerSample = (formatPreset == 0) ? 16u : ((formatPreset == 2) ? 32u : 24u);
+    uint16_t blockAlign = 2u * (bitsPerSample / 8u);
+    uint32_t byteRate = targetRate * blockAlign;
+    uint32_t dataBytes = static_cast<uint32_t>(dstFrames * blockAlign);
+    uint32_t riffSize = 36u + dataBytes;
+
+    fwrite("RIFF", 1, 4, fp); fwrite(&riffSize, 4, 1, fp); fwrite("WAVE", 1, 4, fp);
+    fwrite("fmt ", 1, 4, fp); uint32_t fmtSz = 16; fwrite(&fmtSz, 4, 1, fp);
+    fwrite(&audioFmt, 2, 1, fp); uint16_t ch = 2; fwrite(&ch, 2, 1, fp);
+    fwrite(&targetRate, 4, 1, fp); fwrite(&byteRate, 4, 1, fp);
+    fwrite(&blockAlign, 2, 1, fp); fwrite(&bitsPerSample, 2, 1, fp);
+    fwrite("data", 1, 4, fp); fwrite(&dataBytes, 4, 1, fp);
+
+    for (size_t i = 0; i < dstFrames; ++i) {
+        double l = std::clamp(resL[i], -1.0, 1.0);
+        double r = std::clamp(resR[i], -1.0, 1.0);
+        if (formatPreset == 0) {
+            int16_t sL = static_cast<int16_t>(std::llround(l * 32767.0));
+            int16_t sR = static_cast<int16_t>(std::llround(r * 32767.0));
+            fwrite(&sL, 2, 1, fp); fwrite(&sR, 2, 1, fp);
+        } else if (formatPreset == 2) {
+            float fL = static_cast<float>(l);
+            float fR = static_cast<float>(r);
+            fwrite(&fL, 4, 1, fp); fwrite(&fR, 4, 1, fp);
+        } else {
+            int32_t iL = static_cast<int32_t>(std::llround(l * 8388607.0));
+            int32_t iR = static_cast<int32_t>(std::llround(r * 8388607.0));
+            uint8_t bL[3] = { static_cast<uint8_t>(iL & 0xFF), static_cast<uint8_t>((iL >> 8) & 0xFF), static_cast<uint8_t>((iL >> 16) & 0xFF) };
+            uint8_t bR[3] = { static_cast<uint8_t>(iR & 0xFF), static_cast<uint8_t>((iR >> 8) & 0xFF), static_cast<uint8_t>((iR >> 16) & 0xFF) };
+            fwrite(bL, 1, 3, fp); fwrite(bR, 1, 3, fp);
+        }
+    }
+    fclose(fp);
+    return true;
+}
+
 }} // namespace HitHand::Master
-
-
-
-
-
 

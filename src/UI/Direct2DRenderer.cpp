@@ -1028,3 +1028,4 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 
 
 
+
