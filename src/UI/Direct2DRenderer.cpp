@@ -740,12 +740,39 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     float cellW = (sInnerW - (sCols - 1) * 1.0f) / sCols;
     float cellH = (sInnerH - (sRows - 1) * 1.0f) / sRows;
 
+    // Real 36-band logarithmic Goertzel/DFT spectrum analyzer (25 Hz .. 19.5 kHz, Hann window, +3 dB/oct pink tilt)
+    constexpr size_t nPairs = Master::AudioEngine::kScopeSize / 2;
+    const double fs = static_cast<double>(std::max<uint32_t>(1, engine.getSampleRate()));
+    constexpr double fMin = 25.0;
+    constexpr double fMax = 19500.0;
+    constexpr double twoPi = 6.283185307179586;
+
     for (int c = 0; c < sCols; ++c) {
-        size_t i0 = (c * scope.size()) / sCols;
-        size_t i1 = ((c + 1) * scope.size()) / sCols;
-        float e = 0.0f;
-        for (size_t k = i0; k < i1; ++k) e = std::max(e, std::abs(scope[k]));
-        float lvl = std::clamp(std::sqrt(e) * 1.18f, 0.0f, 1.0f);
+        double t0 = static_cast<double>(c) / sCols;
+        double t1 = static_cast<double>(c + 1) / sCols;
+        double fLo = fMin * std::pow(fMax / fMin, t0);
+        double fHi = fMin * std::pow(fMax / fMin, t1);
+        double fCenter = std::sqrt(fLo * fHi);
+
+        double omega = twoPi * fCenter / fs;
+        double coeff = 2.0 * std::cos(omega);
+        double q1 = 0.0, q2 = 0.0;
+        double winNorm = 0.0;
+        for (size_t n = 0; n < nPairs; ++n) {
+            double hann = 0.5 * (1.0 - std::cos(twoPi * n / static_cast<double>(nPairs - 1)));
+            double mono = 0.5 * (static_cast<double>(scope[n * 2]) + static_cast<double>(scope[n * 2 + 1]));
+            double x = mono * hann;
+            double q0 = coeff * q1 - q2 + x;
+            q2 = q1;
+            q1 = q0;
+            winNorm += hann;
+        }
+        double mag = std::sqrt(std::max(0.0, q1 * q1 + q2 * q2 - q1 * q2 * coeff)) / std::max(1.0, winNorm * 0.5);
+        // Apply +3 dB/oct pink-reference tilt so pink noise reads flat across the full spectrum
+        double octFrom1k = std::log2(std::max(20.0, fCenter) / 1000.0);
+        double tiltedMag = mag * std::pow(10.0, (octFrom1k * 3.0) / 20.0);
+        double db = (tiltedMag > 1e-7) ? (20.0 * std::log10(tiltedMag * 6.5)) : -72.0;
+        float lvl = static_cast<float>(std::clamp((db + 60.0) / 56.0, 0.0, 1.0));
         if (lvl > peakHoldBars[c]) peakHoldBars[c] = lvl;
         else peakHoldBars[c] = std::max(0.0f, peakHoldBars[c] - 0.016f);
 
@@ -864,6 +891,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

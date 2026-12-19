@@ -13,7 +13,7 @@ namespace HitHand { namespace Master {
 
 class AudioEngine {
 public:
-    static constexpr size_t kScopeSize = 256;
+    static constexpr size_t kScopeSize = 1024;
 
     AudioEngine() = default;
     ~AudioEngine();
@@ -30,6 +30,8 @@ public:
     bool loadFile(const std::string& path);
     bool saveMasterFile(const std::string& path);
     void loadTestSignal();
+    void setNoiseMode(int mode) { noiseMode.store(mode, std::memory_order_release); } // 0=Off, 1=Pink, 2=Grey
+    int getNoiseMode() const { return noiseMode.load(std::memory_order_acquire); }
 
     size_t getPlayhead() const { return playhead.load(std::memory_order_acquire); }
     void setPlayhead(size_t frame);
@@ -72,6 +74,10 @@ private:
 
     mutable std::mutex trackMutex;
     std::atomic<bool> playing{false};
+    std::atomic<int> noiseMode{0};
+    uint32_t rngState = 0x12345678u;
+    double pinkB0 = 0.0, pinkB1 = 0.0, pinkB2 = 0.0, pinkB3 = 0.0, pinkB4 = 0.0, pinkB5 = 0.0, pinkB6 = 0.0;
+    double greyZ1 = 0.0, greyZ2 = 0.0;
     std::atomic<size_t> playhead{0};
     std::atomic<size_t> selStart{0};
     std::atomic<size_t> selEnd{0};
@@ -84,6 +90,7 @@ private:
 };
 
 }} // namespace HitHand::Master
+
 
 
 

@@ -184,15 +184,15 @@ void AudioEngine::copyScopeData(std::array<float, kScopeSize>& outScope) const {
 }
 
 void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) {
-    if (!playing.load(std::memory_order_acquire)) {
-        masterBus.processStereo(left, right, frames);
-        for (size_t i = 0; i < kScopeSize; ++i) {
-            scopeRing[i].store(0.0f, std::memory_order_relaxed);
-        }
-        return;
+    int nMode = noiseMode.load(std::memory_order_acquire);
+    bool isPlay = playing.load(std::memory_order_acquire);
+
+    for (uint32_t i = 0; i < frames; ++i) {
+        left[i] = 0.0;
+        right[i] = 0.0;
     }
 
-    if (trackMutex.try_lock()) {
+    if (isPlay && trackMutex.try_lock()) {
         const size_t total = trackBuffer.frames();
         size_t pos = playhead.load(std::memory_order_acquire);
         if (total > 0) {
@@ -207,13 +207,65 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
         trackMutex.unlock();
     }
 
+    // Reference Calibration Noise Generators (1 = Pink Noise -3dB/oct, 2 = Grey Equal-Loudness Noise)
+    if (nMode == 1 || nMode == 2) {
+        for (uint32_t i = 0; i < frames; ++i) {
+            rngState ^= rngState << 13;
+            rngState ^= rngState >> 17;
+            rngState ^= rngState << 5;
+            double white = (static_cast<int32_t>(rngState) / 2147483648.0);
+
+            // Paul Kellet accurate pink noise filter
+            pinkB0 = 0.99886 * pinkB0 + white * 0.0555179;
+            pinkB1 = 0.99332 * pinkB1 + white * 0.0750759;
+            pinkB2 = 0.96900 * pinkB2 + white * 0.1538520;
+            pinkB3 = 0.86650 * pinkB3 + white * 0.3104856;
+            pinkB4 = 0.55000 * pinkB4 + white * 0.5329522;
+            pinkB5 = -0.7616 * pinkB5 - white * 0.0168980;
+            double pink = (pinkB0 + pinkB1 + pinkB2 + pinkB3 + pinkB4 + pinkB5 + pinkB6 + white * 0.5362) * 0.032;
+            pinkB6 = white * 0.115926;
+
+            double sig = pink;
+            if (nMode == 2) {
+                // Inverse Fletcher-Munson contour (scoop 2.8kHz presence, boost sub & air)
+                double hp = white - greyZ1;
+                greyZ1 = 0.82 * greyZ1 + 0.18 * white;
+                greyZ2 = 0.985 * greyZ2 + 0.015 * white;
+                sig = (greyZ2 * 1.65 + hp * 0.42 + pink * 0.35) * 0.14;
+            }
+            left[i] += sig;
+            right[i] += sig;
+        }
+    }
+
+    if (!isPlay && nMode == 0) {
+        masterBus.processStereo(left, right, frames);
+        for (size_t i = 0; i < kScopeSize; ++i) {
+            scopeRing[i].store(0.0f, std::memory_order_relaxed);
+        }
+        return;
+    }
+
     masterBus.processStereo(left, right, frames);
 
-    size_t step = std::max<size_t>(1, frames / kScopeSize);
-    for (size_t i = 0; i < kScopeSize; ++i) {
-        size_t idx = std::min<size_t>(i * step, frames - 1);
-        float monoVal = static_cast<float>(0.5 * (left[idx] + right[idx]));
-        scopeRing[i].store(monoVal, std::memory_order_relaxed);
+    // Store true interleaved stereo [L, R, L, R...] into 1024-sample ring buffer for real FFT & M/S Goniometer
+    constexpr size_t pairs = kScopeSize / 2;
+    if (frames >= pairs) {
+        size_t offset = frames - pairs;
+        for (size_t p = 0; p < pairs; ++p) {
+            scopeRing[p * 2].store(static_cast<float>(left[offset + p]), std::memory_order_relaxed);
+            scopeRing[p * 2 + 1].store(static_cast<float>(right[offset + p]), std::memory_order_relaxed);
+        }
+    } else {
+        size_t shift = frames * 2;
+        for (size_t i = 0; i + shift < kScopeSize; ++i) {
+            scopeRing[i].store(scopeRing[i + shift].load(std::memory_order_relaxed), std::memory_order_relaxed);
+        }
+        size_t base = kScopeSize - shift;
+        for (uint32_t f = 0; f < frames; ++f) {
+            scopeRing[base + f * 2].store(static_cast<float>(left[f]), std::memory_order_relaxed);
+            scopeRing[base + f * 2 + 1].store(static_cast<float>(right[f]), std::memory_order_relaxed);
+        }
     }
 }
 
@@ -327,6 +379,7 @@ void AudioEngine::undoEdit() {
 }
 
 }} // namespace HitHand::Master
+
 
 
 
