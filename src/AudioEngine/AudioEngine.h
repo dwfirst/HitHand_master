@@ -1,3 +1,4 @@
+#include <vector>
 #pragma once
 #include "../ASIO/ASIOHost.h"
 #include "../Core/BufferManager.h"
@@ -74,13 +75,14 @@ private:
     std::atomic<size_t> selStart{0};
     std::atomic<size_t> selEnd{0};
     std::atomic<size_t> splitFrame{0};
-    Core::AudioBuffer undoBuffer;
+    std::vector<Core::AudioBuffer> undoStack;
     std::string loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
 
     std::array<std::atomic<float>, kScopeSize> scopeRing{};
 };
 
 }} // namespace HitHand::Master
+
 
 
 

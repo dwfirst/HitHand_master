@@ -100,13 +100,17 @@ private:
     ID2D1SolidColorBrush* brHotScarletGlow = nullptr;
     ID2D1SolidColorBrush* brAluminumLight = nullptr;
     ID2D1SolidColorBrush* brAluminumMid = nullptr;
+    ID2D1SolidColorBrush* brAluminumDark = nullptr;
+    ID2D1SolidColorBrush* brShadowDeep = nullptr;
     ID2D1SolidColorBrush* brDarkSlot = nullptr;
 
     std::vector<float> cachedMin;
     std::vector<float> cachedMax;
     size_t cachedFrames = 0;
+    uint64_t cachedWaveHash = 0;
     std::array<float, 36> peakHoldBars{};
     uint32_t animTick = 0;
 };
 
 }} // namespace HitHand::UI
+

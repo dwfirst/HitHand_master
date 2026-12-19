@@ -233,14 +233,11 @@ void AudioEngine::trimToSelection() {
     size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
     if (e <= s + 16) {
         size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
-        if (ph > 16 && ph < total - 16) {
-            s = ph;
-            e = total;
-        } else {
-            return;
-        }
+        if (ph > 16 && ph < total - 16) { s = ph; e = total; }
+        else return;
     }
-    undoBuffer = trackBuffer;
+    if (undoStack.size() >= 20) undoStack.erase(undoStack.begin());
+    undoStack.push_back(trackBuffer);
     Core::AudioBuffer trimmed;
     trimmed.sampleRate = trackBuffer.sampleRate;
     trimmed.channels = trackBuffer.channels;
@@ -270,13 +267,15 @@ void AudioEngine::applyFadeIn() {
     std::lock_guard<std::mutex> lock(trackMutex);
     size_t total = trackBuffer.frames();
     if (total < 16) return;
-    undoBuffer = trackBuffer;
     size_t s = std::min(selStart.load(std::memory_order_acquire), total);
     size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
     if (e <= s + 16) {
+        size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
         s = 0;
-        e = std::min<size_t>(total, sampleRate * 2);
+        e = (ph > 32) ? ph : std::min<size_t>(total, sampleRate * 2);
     }
+    if (undoStack.size() >= 20) undoStack.erase(undoStack.begin());
+    undoStack.push_back(trackBuffer);
     size_t len = e - s;
     for (size_t i = 0; i < len; ++i) {
         double g = static_cast<double>(i) / static_cast<double>(len);
@@ -290,13 +289,15 @@ void AudioEngine::applyFadeOut() {
     std::lock_guard<std::mutex> lock(trackMutex);
     size_t total = trackBuffer.frames();
     if (total < 16) return;
-    undoBuffer = trackBuffer;
     size_t s = std::min(selStart.load(std::memory_order_acquire), total);
     size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
     if (e <= s + 16) {
+        size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
         e = total;
-        s = (total > sampleRate * 2) ? (total - sampleRate * 2) : 0;
+        s = (ph > 32 && ph < total - 32) ? ph : ((total > sampleRate * 2) ? (total - sampleRate * 2) : 0);
     }
+    if (undoStack.size() >= 20) undoStack.erase(undoStack.begin());
+    undoStack.push_back(trackBuffer);
     size_t len = e - s;
     for (size_t i = 0; i < len; ++i) {
         double g = 1.0 - (static_cast<double>(i) / static_cast<double>(len));
@@ -308,14 +309,17 @@ void AudioEngine::applyFadeOut() {
 
 void AudioEngine::undoEdit() {
     std::lock_guard<std::mutex> lock(trackMutex);
-    if (undoBuffer.frames() == 0) return;
-    std::swap(trackBuffer, undoBuffer);
+    if (undoStack.empty()) return;
+    trackBuffer = std::move(undoStack.back());
+    undoStack.pop_back();
     playhead.store(0, std::memory_order_release);
     selStart.store(0, std::memory_order_release);
     selEnd.store(0, std::memory_order_release);
+    splitFrame.store(0, std::memory_order_release);
 }
 
 }} // namespace HitHand::Master
+
 
 
 

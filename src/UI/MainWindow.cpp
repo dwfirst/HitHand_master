@@ -425,8 +425,7 @@ void MainWindow::handleMouseMove(int x, int y) {
         float wfRight = L.topWaveform.right - 10.0f;
         float ratio = std::clamp((static_cast<float>(x) - wfLeft) / std::max(1.0f, wfRight - wfLeft), 0.0f, 1.0f);
         size_t cur = static_cast<size_t>(ratio * engine->getTotalFrames());
-        if (GetKeyState(VK_SHIFT) & 0x8000) engine->setSelection(selAnchorFrame, cur);
-        else engine->setPlayhead(cur);
+        engine->setSelection(selAnchorFrame, cur);
     }
 }
 
@@ -498,3 +497,4 @@ void MainWindow::saveWavDialog() {
 }
 
 }} // namespace HitHand::UI
+
