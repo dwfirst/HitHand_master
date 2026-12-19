@@ -349,7 +349,7 @@ void MainWindow::handleCommand(WORD cmdId) {
         case ID_TRANS_STOP: engine->stop(); break;
         case ID_MSTR_RESET_EQ:
             bus.getEQ().setLowShelf(40.0, 0.0);
-            bus.getEQ().setMidBell(2500.0, 0.0, 0.8);
+            bus.getEQ().setMidBell(2500.0, 0.0, 0.404);
             bus.getEQ().setHighShelf(14000.0, 0.0);
             break;
         case ID_MSTR_EQ_BYP: bus.getEQ().setBypass(!bus.getEQ().isBypassed()); break;
@@ -422,7 +422,7 @@ void MainWindow::handleDoubleClick(int x, int y) {
     auto& bus = engine->getMasterBus();
 
     if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, 0.0); return; }
-    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.8); return; }
+    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.404); return; }
     if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, 0.0); return; }
     if (ptInRectF(fx, fy, L.faderTrack)) { bus.getFader().setVolumeDb(0.0); return; }
 }
@@ -474,7 +474,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         if (ptInRectF(fx, fy, L.knobEqHigh)) { draggingKnob = 2; knobDragStartY = y; knobDragStartVal = bus.getEQ().getHighGain(); return; }
     } else {
         if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, 0.0); return; }
-        if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.8); return; }
+        if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, 0.0, 0.404); return; }
         if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, 0.0); return; }
     }
 
@@ -516,7 +516,7 @@ void MainWindow::handleMouseMove(int x, int y) {
         double newVal = std::clamp(knobDragStartVal + (knobDragStartY - y) * sens, -6.0, 6.0);
         auto& eq = engine->getMasterBus().getEQ();
         if (draggingKnob == 0) eq.setLowShelf(40.0, newVal);
-        else if (draggingKnob == 1) eq.setMidBell(2500.0, newVal, 0.8);
+        else if (draggingKnob == 1) eq.setMidBell(2500.0, newVal, 0.404);
         else if (draggingKnob == 2) eq.setHighShelf(14000.0, newVal);
         return;
     }
@@ -611,3 +611,4 @@ void MainWindow::openVstDialog(size_t slotIndex) {
 }
 
 }} // namespace HitHand::UI
+

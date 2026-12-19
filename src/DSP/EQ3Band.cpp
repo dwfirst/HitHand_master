@@ -111,3 +111,4 @@ void EQ3Band::processStereo(double sampleRate, double* left, double* right, uint
 }
 
 }} // namespace HitHand::DSP
+

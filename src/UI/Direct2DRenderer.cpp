@@ -37,7 +37,7 @@ bool Direct2DRenderer::init(HWND hwnd) {
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&writeFactory)))) return false;
 
     writeFactory->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 11.5f, L"en-us", &fontMain);
-    writeFactory->CreateTextFormat(L"Consolas", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 10.0f, L"en-us", &fontSmall);
+    writeFactory->CreateTextFormat(L"Consolas", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 9.5f, L"en-us", &fontSmall);
     return createDeviceResources();
 }
 
@@ -71,7 +71,7 @@ bool Direct2DRenderer::createDeviceResources() {
     rt->CreateSolidColorBrush(hexColor(0xC49BFF), &brVioletLed);
     rt->CreateSolidColorBrush(hexColor(0xC49BFF, 0.24f), &brVioletGlow);
     rt->CreateSolidColorBrush(hexColor(0x7CC8FF), &brSkyLed);
-    rt->CreateSolidColorBrush(hexColor(0x7CC8FF, 0.24f), &brSkyGlow);
+    rt->CreateSolidColorBrush(hexColor(0x7CC8FF, 0.26f), &brSkyGlow);
     rt->CreateSolidColorBrush(hexColor(0xE9A0A1), &brDustyRose);
     rt->CreateSolidColorBrush(hexColor(0x132218), &brSwampBg);
     rt->CreateSolidColorBrush(hexColor(0x36BA01), &brMatrixGreen);
@@ -79,6 +79,7 @@ bool Direct2DRenderer::createDeviceResources() {
     rt->CreateSolidColorBrush(hexColor(0x00FF2B), &brAcidNeon);
     rt->CreateSolidColorBrush(hexColor(0x00FF2B, 0.26f), &brAcidGlow);
     rt->CreateSolidColorBrush(hexColor(0xFF4646), &brHotScarlet);
+    rt->CreateSolidColorBrush(hexColor(0xFF4646, 0.28f), &brHotScarletGlow);
     rt->CreateSolidColorBrush(hexColor(0xCE3F3C), &brSignalRed);
     rt->CreateSolidColorBrush(hexColor(0xD4D8DF), &brAluminumLight);
     rt->CreateSolidColorBrush(hexColor(0x88919E), &brAluminumMid);
@@ -91,6 +92,7 @@ void Direct2DRenderer::discardDeviceResources() {
     safeRelease(brAluminumMid);
     safeRelease(brAluminumLight);
     safeRelease(brSignalRed);
+    safeRelease(brHotScarletGlow);
     safeRelease(brHotScarlet);
     safeRelease(brAcidGlow);
     safeRelease(brAcidNeon);
@@ -165,7 +167,6 @@ void Direct2DRenderer::drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& 
         }
     }
 
-    // Shadow + Machined Aluminum Cap (HitHand Audio signature)
     rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy + 2.0f), knobR, knobR), brDarkSlot);
     rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), knobR, knobR), brAluminumMid);
     rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), knobR - 2.2f, knobR - 2.2f), brPanelTop);
@@ -187,19 +188,18 @@ void Direct2DRenderer::drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& 
 ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     ConsoleLayout L{};
     const float pad = 8.0f;
-    const float beam = 9.0f;
+    const float gap = 6.0f;
     const float toolbarH = 26.0f;
-    const float waveH = 66.0f; // Sleek narrow top editing track
+    const float waveH = 66.0f;
     const float topTotal = pad + toolbarH + 4.0f + waveH;
-    const float leftW = 164.0f;
-    const float rightW = 248.0f;
+    const float leftW = 166.0f;
+    const float rightW = 284.0f;
 
     L.topToolbar = D2D1::RectF(pad, pad, w - pad, pad + toolbarH);
     L.topWaveform = D2D1::RectF(pad, pad + toolbarH + 4.0f, w - pad, topTotal);
-    L.hDivider = D2D1::RectF(pad, topTotal + 5.0f, w - pad, topTotal + 5.0f + beam);
 
     float tx = L.topToolbar.left + 128.0f;
-    float tw = 56.0f;
+    float tw = 54.0f;
     float th = toolbarH - 4.0f;
     float ty = L.topToolbar.top + 2.0f;
     L.toolSel     = D2D1::RectF(tx, ty, tx + tw, ty + th); tx += tw + 5.0f;
@@ -209,18 +209,15 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.toolFadeOut = D2D1::RectF(tx, ty, tx + tw + 10.0f, ty + th); tx += tw + 15.0f;
     L.toolUndo    = D2D1::RectF(tx, ty, tx + tw, ty + th);
 
-    float bodyTop = L.hDivider.bottom + 5.0f;
+    // Seamless borderless layout without divider bars
+    float bodyTop = topTotal + gap;
     float bodyBottom = std::max(bodyTop + 160.0f, h - pad);
 
     L.leftMaster = D2D1::RectF(pad, bodyTop, pad + leftW, bodyBottom);
-    L.vDividerLeft = D2D1::RectF(L.leftMaster.right + 5.0f, bodyTop, L.leftMaster.right + 5.0f + beam, bodyBottom);
-
-    float rightStart = std::max(L.vDividerLeft.right + 220.0f, w - pad - rightW);
-    L.vDividerRight = D2D1::RectF(rightStart - 5.0f - beam, bodyTop, rightStart - 5.0f, bodyBottom);
+    float rightStart = std::max(L.leftMaster.right + gap + 220.0f, w - pad - rightW);
     L.rightAnalyzers = D2D1::RectF(rightStart, bodyTop, w - pad, bodyBottom);
-    L.centerPlugins = D2D1::RectF(L.vDividerLeft.right + 5.0f, bodyTop, L.vDividerRight.left - 5.0f, bodyBottom);
+    L.centerPlugins = D2D1::RectF(L.leftMaster.right + gap, bodyTop, L.rightAnalyzers.left - gap, bodyBottom);
 
-    // Left Console Layout: SSL Transport + 3 Colored EQ Knobs + 100mm Aluminum Fader
     float lx = L.leftMaster.left + 8.0f;
     float lw = leftW - 16.0f;
     float y = bodyTop + 22.0f;
@@ -242,9 +239,8 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     y += 28.0f;
 
     float faderBottom = std::max(y + 80.0f, bodyBottom - 22.0f);
-    L.faderTrack = D2D1::RectF(lx + 28.0f, y, lx + lw - 28.0f, faderBottom);
+    L.faderTrack = D2D1::RectF(lx + 36.0f, y, lx + lw - 36.0f, faderBottom);
 
-    // Center FX Chain: 3 compact rounded tab buttons + BYP + plugin view
     float cx = L.centerPlugins.left + 8.0f;
     float cw = (L.centerPlugins.right - L.centerPlugins.left) - 16.0f;
     float barTop = bodyTop + 8.0f;
@@ -271,17 +267,12 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot,
     rt->BeginDraw();
     rt->Clear(hexColor(0x17212B));
 
-    // Rounded Module Panels (HitHand Audio signature)
+    // Seamless Rounded Module Panels (No divider beams)
     drawRoundedPanel(L.topToolbar, 6.0f, brDeepSpace, brLilacHighlight, 0.9f);
     drawRoundedPanel(L.topWaveform, 7.0f, brDarkSlot, brLilacHighlight, 1.0f);
     drawRoundedPanel(L.leftMaster, 8.0f, brDeepSpace, brLilacHighlight, 1.0f);
     drawRoundedPanel(L.centerPlugins, 8.0f, brDeepSpace, brLilacHighlight, 1.0f);
     drawRoundedPanel(L.rightAnalyzers, 8.0f, brSwampBg, brMatrixGreen, 1.1f);
-
-    // Smoky Lilac Structural Beams
-    drawRoundedPanel(L.hDivider, 4.5f, brPurpleNebula, brLilacHighlight, 0.9f);
-    drawRoundedPanel(L.vDividerLeft, 4.5f, brPurpleNebula, brLilacHighlight, 0.9f);
-    drawRoundedPanel(L.vDividerRight, 4.5f, brPurpleNebula, brLilacHighlight, 0.9f);
 
     // Top Editing Toolbar + Brand Badge
     drawText(L"HITHAND MASTER", D2D1::RectF(L.topToolbar.left + 10.0f, L.topToolbar.top, L.topToolbar.left + 124.0f, L.topToolbar.bottom), brDustyRose, false, true);
@@ -312,7 +303,6 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot,
         cachedFrames = totalFrames;
     }
 
-    // Selection Highlight
     size_t s0 = engine.getSelStart();
     size_t s1 = engine.getSelEnd();
     if (totalFrames > 0 && s1 > s0) {
@@ -330,8 +320,6 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot,
         float prevPk = (i > 0) ? std::max(std::abs(cachedMax[i - 1]), std::abs(cachedMin[i - 1])) : pk;
         float transient = std::abs(pk - prevPk);
 
-        // Color-coded frequency/dynamic gradient:
-        // Low/Warm Body = Violet/Indigo | Punch/Mid = Sky/Pulsar | Sharp Transients/Peaks = Scarlet/Acid
         ID2D1SolidColorBrush* barCol = brVioletLed;
         if (pk > 0.88f) barCol = brHotScarlet;
         else if (transient > 0.16f) barCol = brAcidNeon;
@@ -350,7 +338,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot,
         rt->DrawLine(D2D1::Point2F(curX, wfTop), D2D1::Point2F(curX, wfBottom), brAcidNeon, 1.8f);
     }
 
-    // Left Console: SSL Buttons + 3 Colored EQ Knobs + 100mm Aluminum Fader
+    // Left Console: SSL Buttons + 3 Colored EQ Knobs + Vertical Oval Aluminum Fader with Dual LED Strips
     const auto& bus = engine.getMasterBus();
     const auto& eq = bus.getEQ();
     const auto& fader = bus.getFader();
@@ -367,37 +355,43 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot,
     drawTactileButton(L.btnMono, L"MONO", bus.isMono(), brNeonPulsar, brNeonPulsarGlow);
     drawTactileButton(L.btnDim,  L"DIM",  bus.isDim(),  brHotScarlet, brNeonPulsarGlow);
 
-    // Realistic 100mm Aluminum SSL Console Fader
-    float trackCenterX = 0.5f * (L.faderTrack.left + L.faderTrack.right);
-    for (int dbMark : { 6, 0, -6, -12, -24, -40, -60 }) {
-        float mNorm = static_cast<float>((dbMark - (-60.0)) / 66.0);
-        float mY = L.faderTrack.bottom - mNorm * (L.faderTrack.bottom - L.faderTrack.top);
-        bool isUnity = (dbMark == 0);
-        rt->DrawLine(D2D1::Point2F(L.faderTrack.left - 12.0f, mY), D2D1::Point2F(L.faderTrack.left - 3.0f, mY), isUnity ? brAcidNeon : brCosmicSage, isUnity ? 1.4f : 0.8f);
-        rt->DrawLine(D2D1::Point2F(L.faderTrack.right + 3.0f, mY), D2D1::Point2F(L.faderTrack.right + 12.0f, mY), isUnity ? brAcidNeon : brCosmicSage, isUnity ? 1.4f : 0.8f);
-    }
-
-    // Recessed Fader Slot
-    drawRoundedPanel(D2D1::RectF(trackCenterX - 4.0f, L.faderTrack.top, trackCenterX + 4.0f, L.faderTrack.bottom), 3.0f, brDarkSlot, brPanelTop, 1.0f);
-
     double volDb = fader.getVolumeDb();
     float normPos = std::clamp(static_cast<float>((volDb - (-60.0)) / 66.0), 0.0f, 1.0f);
+    float unityNorm = static_cast<float>((0.0 - (-60.0)) / 66.0);
+    float trackCenterX = 0.5f * (L.faderTrack.left + L.faderTrack.right);
+
+    // Dual-row LED strips on both sides of the fader (Blue up to 0 dB, Red above 0 dB)
+    constexpr int ledRows = 22;
+    for (int r = 0; r < ledRows; ++r) {
+        float t = static_cast<float>(r) / (ledRows - 1);
+        float ly = L.faderTrack.bottom - t * (L.faderTrack.bottom - L.faderTrack.top);
+        bool isOverZero = (t > unityNorm + 0.005f);
+        bool isLit = (t <= normPos + 0.01f);
+
+        for (float side : { -1.0f, 1.0f }) {
+            for (int col = 0; col < 2; ++col) {
+                float lx = trackCenterX + side * (22.0f + col * 6.5f);
+                if (isLit) {
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(lx, ly), 2.8f, 2.8f), isOverZero ? brHotScarletGlow : brSkyGlow);
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(lx, ly), 1.4f, 1.4f), isOverZero ? brHotScarlet : brSkyLed);
+                } else {
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(lx, ly), 1.2f, 1.2f), brDarkSlot);
+                }
+            }
+        }
+    }
+
+    // Recessed Fader Slot + Vertical Oval Aluminum Cap
+    drawRoundedPanel(D2D1::RectF(trackCenterX - 3.5f, L.faderTrack.top, trackCenterX + 3.5f, L.faderTrack.bottom), 3.0f, brDarkSlot, brPanelTop, 1.0f);
     float capY = L.faderTrack.bottom - normPos * (L.faderTrack.bottom - L.faderTrack.top);
+    float ovalRx = 12.5f;
+    float ovalRy = 20.0f;
 
-    // 3D Machined Aluminum Fader Cap (SSL Style)
-    D2D1_RECT_F capShadow = D2D1::RectF(L.faderTrack.left - 11.0f, capY - 12.0f, L.faderTrack.right + 11.0f, capY + 17.0f);
-    drawRoundedPanel(capShadow, 4.0f, brDarkSlot, nullptr);
-
-    D2D1_RECT_F capBody = D2D1::RectF(L.faderTrack.left - 11.0f, capY - 14.0f, L.faderTrack.right + 11.0f, capY + 14.0f);
-    drawRoundedPanel(capBody, 4.0f, brAluminumMid, brAluminumLight, 1.1f);
-
-    D2D1_RECT_F capTopBevel = D2D1::RectF(capBody.left + 2.0f, capBody.top + 2.0f, capBody.right - 2.0f, capY - 2.0f);
-    drawRoundedPanel(capTopBevel, 2.5f, brAluminumLight, nullptr);
-
-    D2D1_RECT_F capBottomBevel = D2D1::RectF(capBody.left + 2.0f, capY + 2.0f, capBody.right - 2.0f, capBody.bottom - 2.0f);
-    drawRoundedPanel(capBottomBevel, 2.5f, brPanelTop, nullptr);
-
-    rt->DrawLine(D2D1::Point2F(capBody.left + 2.0f, capY), D2D1::Point2F(capBody.right - 2.0f, capY), brNeonPulsar, 2.2f);
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(trackCenterX, capY + 2.5f), ovalRx, ovalRy), brDarkSlot);
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(trackCenterX, capY), ovalRx, ovalRy), brAluminumMid);
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(trackCenterX, capY), ovalRx - 2.2f, ovalRy - 2.5f), brPanelTop);
+    rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(trackCenterX, capY), ovalRx, ovalRy), brAluminumLight, 1.1f);
+    rt->DrawLine(D2D1::Point2F(trackCenterX - ovalRx + 3.0f, capY), D2D1::Point2F(trackCenterX + ovalRx - 3.0f, capY), volDb > 0.05 ? brHotScarlet : brSkyLed, 2.0f);
 
     wchar_t buf[256];
     swprintf_s(buf, L"%+.1f dB", volDb);
@@ -417,78 +411,101 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot,
     drawTactileButton(L.vstActiveBypass, activeByp ? L"BYP" : L"ON", !activeByp, brAcidNeon, brAcidGlow);
     drawRoundedPanel(L.pluginViewArea, 6.0f, brDarkSlot, brPurpleNebula, 1.0f);
 
-    // Right Monochrome CRT Tetris Pixel-Matrix Analyzer
-    float ax = L.rightAnalyzers.left + 12.0f;
-    float aw = (L.rightAnalyzers.right - L.rightAnalyzers.left) - 24.0f;
+    // Right Monochrome CRT High-Density Pixel Matrix: Top Dual Windows (Spectrogram + Mid/Side X-Y)
+    float ax = L.rightAnalyzers.left + 10.0f;
+    float aw = (L.rightAnalyzers.right - L.rightAnalyzers.left) - 20.0f;
     float ay = L.rightAnalyzers.top + 6.0f;
 
-    drawText(L"CRT PIXEL MATRIX // TETRIS DSP", D2D1::RectF(ax, ay, ax + aw, ay + 16.0f), brAcidNeon, true, true);
-    ay += 22.0f;
+    float halfW = (aw - 6.0f) * 0.5f;
+    D2D1_RECT_F specWin = D2D1::RectF(ax, ay + 16.0f, ax + halfW, ay + 132.0f);
+    D2D1_RECT_F xyWin   = D2D1::RectF(ax + halfW + 6.0f, ay + 16.0f, ax + aw, ay + 132.0f);
 
-    // 16x12 Tetris-style Pixel Grid Spectrum / Dynamics Matrix
-    constexpr int cols = 16;
-    constexpr int rows = 12;
-    float matrixH = 114.0f;
-    float cellW = (aw - (cols - 1) * 2.0f) / cols;
-    float cellH = (matrixH - (rows - 1) * 2.0f) / rows;
+    drawText(L"SPECTROGRAM", D2D1::RectF(specWin.left, ay, specWin.right, ay + 15.0f), brAcidNeon, true, true);
+    drawText(L"MID / SIDE X-Y", D2D1::RectF(xyWin.left, ay, xyWin.right, ay + 15.0f), brAcidNeon, true, true);
+
+    drawRoundedPanel(specWin, 4.0f, brDarkSlot, brMatrixGreen, 0.9f);
+    drawRoundedPanel(xyWin, 4.0f, brDarkSlot, brMatrixGreen, 0.9f);
 
     std::array<float, Master::AudioEngine::kScopeSize> scope{};
     engine.copyScopeData(scope);
 
-    for (int c = 0; c < cols; ++c) {
-        size_t idx0 = (c * scope.size()) / cols;
-        size_t idx1 = ((c + 1) * scope.size()) / cols;
-        float energy = 0.0f;
-        for (size_t k = idx0; k < idx1; ++k) energy = std::max(energy, std::abs(scope[k]));
-        float level = std::clamp(std::sqrt(energy) * 1.15f, 0.0f, 1.0f);
-        if (level > peakHoldBars[c]) peakHoldBars[c] = level;
-        else peakHoldBars[c] = std::max(0.0f, peakHoldBars[c] - 0.018f);
+    // Left Window: High-Density 28x18 Pixel Spectrogram Matrix
+    constexpr int sCols = 28;
+    constexpr int sRows = 18;
+    float sInnerW = (specWin.right - specWin.left) - 6.0f;
+    float sInnerH = (specWin.bottom - specWin.top) - 6.0f;
+    float cellW = (sInnerW - (sCols - 1) * 1.0f) / sCols;
+    float cellH = (sInnerH - (sRows - 1) * 1.0f) / sRows;
 
-        int litRows = static_cast<int>(std::llround(level * rows));
-        int holdRow = static_cast<int>(std::llround(peakHoldBars[c] * (rows - 1)));
+    for (int c = 0; c < sCols; ++c) {
+        size_t i0 = (c * scope.size()) / sCols;
+        size_t i1 = ((c + 1) * scope.size()) / sCols;
+        float e = 0.0f;
+        for (size_t k = i0; k < i1; ++k) e = std::max(e, std::abs(scope[k]));
+        float lvl = std::clamp(std::sqrt(e) * 1.18f, 0.0f, 1.0f);
+        if (lvl > peakHoldBars[c]) peakHoldBars[c] = lvl;
+        else peakHoldBars[c] = std::max(0.0f, peakHoldBars[c] - 0.016f);
 
-        for (int r = 0; r < rows; ++r) {
-            int rowFromBottom = rows - 1 - r;
-            float cx0 = ax + c * (cellW + 2.0f);
-            float cy0 = ay + r * (cellH + 2.0f);
-            D2D1_RECT_F cell = D2D1::RectF(cx0, cy0, cx0 + cellW, cy0 + cellH);
-
-            bool isLit = (rowFromBottom < litRows);
-            bool isHold = (holdRow > 0 && rowFromBottom == holdRow);
-            if (isLit || isHold) {
-                ID2D1SolidColorBrush* pxBrush = (rowFromBottom >= rows - 2) ? brHotScarlet : ((rowFromBottom >= rows - 4) ? brAcidNeon : brMatrixGreen);
-                drawRoundedPanel(cell, 1.5f, pxBrush, nullptr);
-            } else {
-                drawRoundedPanel(cell, 1.5f, brMatrixDark, nullptr);
-            }
+        int litR = static_cast<int>(std::llround(lvl * sRows));
+        int holdR = static_cast<int>(std::llround(peakHoldBars[c] * (sRows - 1)));
+        for (int r = 0; r < sRows; ++r) {
+            int fromBot = sRows - 1 - r;
+            float px = specWin.left + 3.0f + c * (cellW + 1.0f);
+            float py = specWin.top + 3.0f + r * (cellH + 1.0f);
+            D2D1_RECT_F cell = D2D1::RectF(px, py, px + cellW, py + cellH);
+            bool lit = (fromBot < litR) || (holdR > 0 && fromBot == holdR);
+            ID2D1SolidColorBrush* br = brMatrixDark;
+            if (lit) br = (fromBot >= sRows - 2) ? brHotScarlet : ((fromBot >= sRows - 5) ? brAcidNeon : brMatrixGreen);
+            rt->FillRectangle(cell, br);
         }
     }
-    ay += matrixH + 10.0f;
 
-    // Pixel Phase Correlation Bar
+    // Right Window: Mid/Side X-Y Goniometer Vectorscope
+    float xyCx = 0.5f * (xyWin.left + xyWin.right);
+    float xyCy = 0.5f * (xyWin.top + xyWin.bottom);
+    float xyRx = (xyWin.right - xyWin.left) * 0.44f;
+    float xyRy = (xyWin.bottom - xyWin.top) * 0.44f;
+    rt->DrawLine(D2D1::Point2F(xyCx - xyRx, xyCy), D2D1::Point2F(xyCx + xyRx, xyCy), brMatrixDark, 0.8f);
+    rt->DrawLine(D2D1::Point2F(xyCx, xyCy - xyRy), D2D1::Point2F(xyCx, xyCy + xyRy), brMatrixDark, 0.8f);
+    rt->DrawLine(D2D1::Point2F(xyCx - xyRx * 0.7f, xyCy - xyRy * 0.7f), D2D1::Point2F(xyCx + xyRx * 0.7f, xyCy + xyRy * 0.7f), brMatrixDark, 0.8f);
+    rt->DrawLine(D2D1::Point2F(xyCx - xyRx * 0.7f, xyCy + xyRy * 0.7f), D2D1::Point2F(xyCx + xyRx * 0.7f, xyCy - xyRy * 0.7f), brMatrixDark, 0.8f);
+
+    for (size_t i = 0; i + 1 < scope.size(); i += 2) {
+        float l = scope[i];
+        float r = scope[i + 1];
+        float mid = (l + r) * 0.707f;
+        float side = (l - r) * 0.707f;
+        float px = std::clamp(xyCx + side * xyRx * 1.3f, xyWin.left + 3.0f, xyWin.right - 3.0f);
+        float py = std::clamp(xyCy - mid * xyRy * 1.3f, xyWin.top + 3.0f, xyWin.bottom - 3.0f);
+        rt->FillRectangle(D2D1::RectF(px - 1.2f, py - 1.2f, px + 1.2f, py + 1.2f), (std::abs(side) > std::abs(mid) * 1.2f) ? brHotScarlet : brAcidNeon);
+    }
+
+    ay = specWin.bottom + 8.0f;
+
+    // Dense Pixel Phase Correlation Bar
     double corr = bus.getCorrelation();
     swprintf_s(buf, L"PHASE CORR: %+.2f", corr);
-    drawText(buf, D2D1::RectF(ax, ay, ax + aw, ay + 15.0f), brCosmicSage, true, true);
-    ay += 17.0f;
-
-    constexpr int pCells = 17;
-    float pW = (aw - (pCells - 1) * 2.0f) / pCells;
-    int activePCell = std::clamp(static_cast<int>(std::llround((corr + 1.0) * 0.5 * (pCells - 1))), 0, pCells - 1);
-    for (int p = 0; p < pCells; ++p) {
-        float px = ax + p * (pW + 2.0f);
-        D2D1_RECT_F pc = D2D1::RectF(px, ay, px + pW, ay + 9.0f);
-        bool lit = (p == activePCell || p == pCells / 2);
-        ID2D1SolidColorBrush* pb = (p == activePCell) ? (corr < 0.0 ? brHotScarlet : brAcidNeon) : (lit ? brCosmicSage : brMatrixDark);
-        drawRoundedPanel(pc, 1.5f, pb, nullptr);
-    }
+    drawText(buf, D2D1::RectF(ax, ay, ax + aw, ay + 14.0f), brCosmicSage, true, true);
     ay += 16.0f;
 
-    // Segmented Tetris-Pixel Level Meters (CH L / CH R)
-    float meterBottom = std::max(ay + 56.0f, L.rightAnalyzers.bottom - 22.0f);
+    constexpr int pCells = 27;
+    float pW = (aw - (pCells - 1) * 1.5f) / pCells;
+    int activePCell = std::clamp(static_cast<int>(std::llround((corr + 1.0) * 0.5 * (pCells - 1))), 0, pCells - 1);
+    for (int p = 0; p < pCells; ++p) {
+        float px = ax + p * (pW + 1.5f);
+        D2D1_RECT_F pc = D2D1::RectF(px, ay, px + pW, ay + 8.0f);
+        bool lit = (p == activePCell || p == pCells / 2);
+        ID2D1SolidColorBrush* pb = (p == activePCell) ? (corr < 0.0 ? brHotScarlet : brAcidNeon) : (lit ? brCosmicSage : brMatrixDark);
+        rt->FillRectangle(pc, pb);
+    }
+    ay += 14.0f;
+
+    // High-Density Segmented Pixel Level Meters (CH L / CH R)
+    float meterBottom = std::max(ay + 56.0f, L.rightAnalyzers.bottom - 20.0f);
     float meterH = meterBottom - ay;
-    constexpr int segCount = 18;
-    float segH = (meterH - (segCount - 1) * 2.0f) / segCount;
-    float barW = 34.0f;
+    constexpr int segCount = 26;
+    float segH = (meterH - (segCount - 1) * 1.5f) / segCount;
+    float barW = 38.0f;
 
     auto drawPixelMeter = [&](float bx, double peakLin, const wchar_t* chName) {
         double db = (peakLin > 1e-9) ? 20.0 * std::log10(peakLin) : -60.0;
@@ -496,16 +513,14 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeSlot,
         int litSegs = static_cast<int>(std::llround(norm * segCount));
         for (int s = 0; s < segCount; ++s) {
             int fromBot = segCount - 1 - s;
-            float sy = ay + s * (segH + 2.0f);
+            float sy = ay + s * (segH + 1.5f);
             D2D1_RECT_F sr = D2D1::RectF(bx, sy, bx + barW, sy + segH);
             bool lit = (fromBot < litSegs);
             ID2D1SolidColorBrush* sb = brMatrixDark;
-            if (lit) {
-                sb = (fromBot >= segCount - 2) ? brHotScarlet : ((fromBot >= segCount - 5) ? brAcidNeon : brMatrixGreen);
-            }
-            drawRoundedPanel(sr, 1.5f, sb, nullptr);
+            if (lit) sb = (fromBot >= segCount - 3) ? brHotScarlet : ((fromBot >= segCount - 7) ? brAcidNeon : brMatrixGreen);
+            rt->FillRectangle(sr, sb);
         }
-        drawText(chName, D2D1::RectF(bx - 6.0f, meterBottom + 2.0f, bx + barW + 6.0f, meterBottom + 18.0f), brCosmicSage, true, true);
+        drawText(chName, D2D1::RectF(bx - 6.0f, meterBottom + 2.0f, bx + barW + 6.0f, meterBottom + 17.0f), brCosmicSage, true, true);
     };
 
     drawPixelMeter(ax + aw * 0.28f - barW * 0.5f, bus.getPeakLeft(), L"CH L");

@@ -12,14 +12,10 @@ namespace HitHand { namespace UI {
 struct ConsoleLayout {
     D2D1_RECT_F topToolbar{};
     D2D1_RECT_F topWaveform{};
-    D2D1_RECT_F hDivider{};
     D2D1_RECT_F leftMaster{};
-    D2D1_RECT_F vDividerLeft{};
     D2D1_RECT_F centerPlugins{};
-    D2D1_RECT_F vDividerRight{};
     D2D1_RECT_F rightAnalyzers{};
 
-    // Top Editing Toolbar buttons
     D2D1_RECT_F toolSel{};
     D2D1_RECT_F toolSplit{};
     D2D1_RECT_F toolTrim{};
@@ -27,7 +23,6 @@ struct ConsoleLayout {
     D2D1_RECT_F toolFadeOut{};
     D2D1_RECT_F toolUndo{};
 
-    // Left Console: SSL Transport, 3 Rotary Knobs & 100mm Aluminum Fader
     D2D1_RECT_F btnPlay{};
     D2D1_RECT_F btnStop{};
     D2D1_RECT_F knobEqLow{};
@@ -38,7 +33,6 @@ struct ConsoleLayout {
     D2D1_RECT_F btnDim{};
     D2D1_RECT_F faderTrack{};
 
-    // Center FX Chain
     D2D1_RECT_F vstTabButtons[3]{};
     D2D1_RECT_F vstActiveBypass{};
     D2D1_RECT_F pluginViewArea{};
@@ -72,35 +66,35 @@ private:
     IDWriteTextFormat* fontMain = nullptr;
     IDWriteTextFormat* fontSmall = nullptr;
 
-    // Cinematic Interstellar + HitHand Audio Palette
-    ID2D1SolidColorBrush* brChassisBg = nullptr;       // #17212B deep cinema slate
-    ID2D1SolidColorBrush* brDeepSpace = nullptr;       // #212F3E module surface
-    ID2D1SolidColorBrush* brPanelTop = nullptr;        // #2C3D4F bevel highlight
-    ID2D1SolidColorBrush* brPurpleNebula = nullptr;    // #5A4B6E smoky lilac structural beam
-    ID2D1SolidColorBrush* brLilacHighlight = nullptr;  // #8B75AB active tab & beam edge
-    ID2D1SolidColorBrush* brCosmicSage = nullptr;      // #94AE95 sage text & grids
-    ID2D1SolidColorBrush* brNeonPulsar = nullptr;      // #F06FCF neon pulsar accent
-    ID2D1SolidColorBrush* brNeonPulsarGlow = nullptr;  // #F06FCF alpha 0.25
-    ID2D1SolidColorBrush* brVioletLed = nullptr;       // #C49BFF EQ Low ring
-    ID2D1SolidColorBrush* brVioletGlow = nullptr;      // #C49BFF alpha 0.25
-    ID2D1SolidColorBrush* brSkyLed = nullptr;          // #7CC8FF EQ Mid ring
-    ID2D1SolidColorBrush* brSkyGlow = nullptr;         // #7CC8FF alpha 0.25
-    ID2D1SolidColorBrush* brDustyRose = nullptr;       // #E9A0A1 warm metallic text
-    ID2D1SolidColorBrush* brSwampBg = nullptr;         // #132218 CRT monochrome matrix bg
-    ID2D1SolidColorBrush* brMatrixGreen = nullptr;     // #36BA01 active pixel block
-    ID2D1SolidColorBrush* brMatrixDark = nullptr;      // #0A3814 unlit pixel cell
-    ID2D1SolidColorBrush* brAcidNeon = nullptr;        // #00FF2B bright impulse / cursor
-    ID2D1SolidColorBrush* brAcidGlow = nullptr;        // #00FF2B alpha 0.28
-    ID2D1SolidColorBrush* brHotScarlet = nullptr;      // #FF4646 peak / clip
-    ID2D1SolidColorBrush* brSignalRed = nullptr;       // #CE3F3C hot zone
-    ID2D1SolidColorBrush* brAluminumLight = nullptr;   // #D4D8DF machined aluminum cap
-    ID2D1SolidColorBrush* brAluminumMid = nullptr;     // #88919E brushed metal body
-    ID2D1SolidColorBrush* brDarkSlot = nullptr;        // #121A22 recessed slot
+    ID2D1SolidColorBrush* brChassisBg = nullptr;
+    ID2D1SolidColorBrush* brDeepSpace = nullptr;
+    ID2D1SolidColorBrush* brPanelTop = nullptr;
+    ID2D1SolidColorBrush* brPurpleNebula = nullptr;
+    ID2D1SolidColorBrush* brLilacHighlight = nullptr;
+    ID2D1SolidColorBrush* brCosmicSage = nullptr;
+    ID2D1SolidColorBrush* brNeonPulsar = nullptr;
+    ID2D1SolidColorBrush* brNeonPulsarGlow = nullptr;
+    ID2D1SolidColorBrush* brVioletLed = nullptr;
+    ID2D1SolidColorBrush* brVioletGlow = nullptr;
+    ID2D1SolidColorBrush* brSkyLed = nullptr;
+    ID2D1SolidColorBrush* brSkyGlow = nullptr;
+    ID2D1SolidColorBrush* brDustyRose = nullptr;
+    ID2D1SolidColorBrush* brSwampBg = nullptr;
+    ID2D1SolidColorBrush* brMatrixGreen = nullptr;
+    ID2D1SolidColorBrush* brMatrixDark = nullptr;
+    ID2D1SolidColorBrush* brAcidNeon = nullptr;
+    ID2D1SolidColorBrush* brAcidGlow = nullptr;
+    ID2D1SolidColorBrush* brHotScarlet = nullptr;
+    ID2D1SolidColorBrush* brHotScarletGlow = nullptr;
+    ID2D1SolidColorBrush* brSignalRed = nullptr;
+    ID2D1SolidColorBrush* brAluminumLight = nullptr;
+    ID2D1SolidColorBrush* brAluminumMid = nullptr;
+    ID2D1SolidColorBrush* brDarkSlot = nullptr;
 
     std::vector<float> cachedMin;
     std::vector<float> cachedMax;
     size_t cachedFrames = 0;
-    std::array<float, 16> peakHoldBars{};
+    std::array<float, 28> peakHoldBars{};
 };
 
 }} // namespace HitHand::UI
