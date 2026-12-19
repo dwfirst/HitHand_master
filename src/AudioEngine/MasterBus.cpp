@@ -1,144 +1,67 @@
 #include "MasterBus.h"
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 
 namespace HitHand { namespace Master {
 
-MasterBus::MasterBus() = default;
-MasterBus::~MasterBus() = default;
-
 void MasterBus::init(const Config& cfg) {
     config = cfg;
+    eq.reset();
+    vst3.init();
 }
 
-void MasterBus::shutdown() {
-    // Очистка слотов
-    vst3Slots.clear();
-}
+void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
+    if (!left || !right || frames == 0) return;
 
-bool MasterBus::start() {
-    return true;
-}
+    vst3.processStereo(left, right, frames);
+    eq.processStereo(config.sampleRate, left, right, frames);
 
-void MasterBus::stop() {
-    // Остановка обработки
-}
+    const bool mono = monoEnabled.load(std::memory_order_acquire);
+    const double dimGain = dimEnabled.load(std::memory_order_acquire) ? 0.1 : 1.0;
+    const double faderGain = fader.getLinearGain();
+    const double totalGain = faderGain * dimGain;
 
-void MasterBus::process(float* buffer, uint32_t frames) {
-    // 1. Применяем EQ (если не bypass)
-    if (!eqBypass) {
-        applyEQ(reinterpret_cast<double*>(buffer), frames);
-    }
-
-    // 2. Применяем фейдер
-    applyFader(buffer, frames);
-
-    // 3. Прогоняем через VST3 слоты (если включены)
-    processVST3Chain(buffer, frames);
-}
-
-void MasterBus::applyEQ(double* buffer, uint32_t frames) {
-    double sampleRate = config.sampleRate;
+    double maxL = 0.0;
+    double maxR = 0.0;
+    double sumLR = 0.0;
+    double sumLL = 0.0;
+    double sumRR = 0.0;
 
     for (uint32_t i = 0; i < frames; ++i) {
-        double x = buffer[i];
+        double l = left[i];
+        double r = right[i];
 
-        // Low Shelf @ 40 Hz
-        double omegaLow = 2.0 * M_PI * eqParams.lowFreq / sampleRate;
-        double tanHalfOmegaLow = std::tan(omegaLow / 2.0);
-        double alphaLow = std::sin(omegaLow) * tanHalfOmegaLow / (1.0 + tanHalfOmegaLow * tanHalfOmegaLow);
-        
-        // Простая реализация low shelf (в реальном проекте — ZDF топология)
-        double lowShelf = x * (1.0 + eqParams.lowGain / 20.0);
-
-        // Mid Bell @ 2.5 kHz
-        double omegaMid = 2.0 * M_PI * eqParams.midFreq / sampleRate;
-        double tanHalfOmegaMid = std::tan(omegaMid / 2.0);
-        double alphaMid = std::sin(omegaMid) * tanHalfOmegaMid / (1.0 + tanHalfOmegaMid * tanHalfOmegaMid);
-
-        // Простая реализация mid bell
-        double midBell = x * (1.0 + eqParams.midGain / 20.0);
-
-        // High Shelf @ 14 kHz
-        double omegaHigh = 2.0 * M_PI * eqParams.highFreq / sampleRate;
-        double tanHalfOmegaHigh = std::tan(omegaHigh / 2.0);
-        double alphaHigh = std::sin(omegaHigh) * tanHalfOmegaHigh / (1.0 + tanHalfOmegaHigh * tanHalfOmegaHigh);
-
-        // Простая реализация high shelf
-        double highShelf = x * (1.0 + eqParams.highGain / 20.0);
-
-        buffer[i] = lowShelf + midBell + highShelf;
-    }
-}
-
-void MasterBus::applyFader(float* buffer, uint32_t frames) {
-    float gain = std::pow(10.0f, faderVolume / 20.0f);
-    float dimGain = getDim();
-
-    for (uint32_t i = 0; i < frames; ++i) {
-        buffer[i] *= gain * dimGain;
-    }
-}
-
-void MasterBus::applyVST3Chain(float* buffer, uint32_t frames) {
-    // Проход по всем активным VST3 слотам
-    for (auto& slot : vst3Slots) {
-        if (slot && !slot->getBypass()) {
-            // Обработка через плагин
-            slot->process(buffer, frames);
+        if (mono) {
+            double m = (l + r) * 0.7071067811865475;
+            l = m;
+            r = m;
         }
+
+        l *= totalGain;
+        r *= totalGain;
+
+        left[i] = l;
+        right[i] = r;
+
+        double absL = std::abs(l);
+        double absR = std::abs(r);
+        if (absL > maxL) maxL = absL;
+        if (absR > maxR) maxR = absR;
+
+        sumLR += l * r;
+        sumLL += l * l;
+        sumRR += r * r;
     }
-}
 
-void MasterBus::setLowShelf(float freq, float gain) {
-    eqParams.lowFreq = freq;
-    eqParams.lowGain = gain;
-}
+    fader.updatePeak(std::max(maxL, maxR));
+    double prevL = peakL.load(std::memory_order_relaxed);
+    double prevR = peakR.load(std::memory_order_relaxed);
+    peakL.store(std::max(maxL, prevL * 0.88), std::memory_order_release);
+    peakR.store(std::max(maxR, prevR * 0.88), std::memory_order_release);
 
-void MasterBus::setMidBell(float freq, float gain, float q) {
-    eqParams.midFreq = freq;
-    eqParams.midGain = gain;
-    eqParams.midQ = q;
-}
-
-void MasterBus::setHighShelf(float freq, float gain) {
-    eqParams.highFreq = freq;
-    eqParams.highGain = gain;
-}
-
-void MasterBus::bypassEQ(bool enable) {
-    eqBypass = enable;
-}
-
-void MasterBus::setFaderVolume(float db) {
-    faderVolume = db;
-}
-
-void MasterBus::updatePeakHold(double level) {
-    // Плавное обновление пикового уровня
-    peakHold = std::max(peakHold * peakDecay, level);
-}
-
-void MasterBus::addVST3Slot(std::unique_ptr<IAudioProcessor>&& processor) {
-    vst3Slots.push_back(std::move(processor));
-}
-
-void MasterBus::setVST3Bypass(uint32_t index, bool bypass) {
-    if (index < vst3Slots.size()) {
-        vst3Slots[index]->setBypass(bypass);
-    }
-}
-
-void MasterBus::processVST3Chain(float* buffer, uint32_t frames) {
-    for (auto& slot : vst3Slots) {
-        if (slot && !slot->getBypass()) {
-            slot->process(buffer, frames);
-        }
-    }
-}
-
-void MasterBus::setDim(bool enable) {
-    dim = enable;
+    double denom = std::sqrt(sumLL * sumRR);
+    double corr = (denom > 1e-12) ? std::clamp(sumLR / denom, -1.0, 1.0) : 1.0;
+    phaseCorr.store(corr, std::memory_order_release);
 }
 
 }} // namespace HitHand::Master

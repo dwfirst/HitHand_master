@@ -1,38 +1,44 @@
 #pragma once
+#include <array>
+#include <cstdint>
+#include <string>
 #include <vector>
-#include <memory>
 
 namespace HitHand { namespace VST3 {
 
-// Хост для 3-слотового мастер-чейна
+struct PluginSlot {
+    std::string name = "Empty Slot";
+    std::string path;
+    bool loaded = false;
+    bool bypass = false;
+    void* moduleHandle = nullptr;
+};
+
 class VST3Host {
 public:
-    struct SlotConfig {
-        std::string path;           // Путь к .vst3 файлу
-        bool enabled = true;
-        bool bypass = false;
-    };
+    static constexpr size_t kNumSlots = 3;
 
-    VST3Host();
+    VST3Host() = default;
     ~VST3Host();
 
     void init();
     void shutdown();
 
-    // Добавление слота
-    bool addSlot(const SlotConfig& config);
-    bool removeSlot(uint32_t index);
+    std::vector<std::string> scanStandardPaths() const;
+    bool loadPlugin(size_t slotIndex, const std::string& bundlePath);
+    void unloadPlugin(size_t slotIndex);
 
-    // Включение/выключение слотов
-    void setBypass(uint32_t index, bool bypass);
-    void setEnabled(uint32_t index, bool enabled);
+    void setBypass(size_t slotIndex, bool bypass);
+    bool isBypassed(size_t slotIndex) const;
+    void setGlobalBypass(bool bypass) { globalBypass = bypass; }
+    bool isGlobalBypassed() const { return globalBypass; }
 
-    // Получение слотов
-    std::vector<SlotConfig> getSlots() const { return slots; }
+    const PluginSlot& getSlot(size_t index) const { return slots[index]; }
+    void processStereo(double* left, double* right, uint32_t frames);
 
 private:
-    std::vector<SlotConfig> slots;
-    std::vector<std::unique_ptr<IAudioProcessor>> processors;
+    std::array<PluginSlot, kNumSlots> slots{};
+    bool globalBypass = false;
 };
 
 }} // namespace HitHand::VST3

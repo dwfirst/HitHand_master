@@ -1,46 +1,36 @@
 #pragma once
-#include <memory>
-#include <vector>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace HitHand { namespace Core {
 
-// Управление буфером волны (Piece Table)
+struct AudioBuffer {
+    uint32_t sampleRate = 48000;
+    uint32_t channels = 2;
+    std::vector<double> left;
+    std::vector<double> right;
+
+    void resize(size_t frames) {
+        left.assign(frames, 0.0);
+        right.assign(frames, 0.0);
+    }
+
+    size_t frames() const { return left.size(); }
+};
+
 class BufferManager {
 public:
-    struct WaveFile {
-        std::string path;
-        uint32_t sampleRate = 0;
-        uint32_t channels = 0;
-        uint64_t samples = 0;
-        uint64_t durationSec = 0;
-        bool isMono = false;
-    };
+    BufferManager() = default;
+    ~BufferManager() = default;
 
-    BufferManager();
-    ~BufferManager();
-
-    // Загрузка WAV
-    bool loadWAV(const std::string& path, WaveFile& info);
-
-    // Сохранение WAV
-    bool saveWAV(const std::string& path, const float* buffer, uint32_t frames, uint32_t sampleRate);
-
-    // Сохранение MP3 (через LAME)
-    bool saveMP3(const std::string& path, const float* buffer, uint32_t frames, uint32_t sampleRate);
-
-    // Загрузка MP3
-    bool loadMP3(const std::string& path, WaveFile& info);
-
-    // Сегментация (Piece Table)
-    void setSegments(const std::vector<std::span<const float>>& segments);
-    std::vector<std::span<const float>> getSegments() const { return segments; }
-
-    // Восстановление из сегментов
-    uint32_t reconstruct(float* out, uint32_t frames);
+    bool loadWAV(const std::string& path, AudioBuffer& outBuffer);
+    bool saveWAV24(const std::string& path, const AudioBuffer& buffer, bool applyTpdfDither = true);
+    void generateTestTone(AudioBuffer& buffer, double freqHz, double durationSec, uint32_t sampleRate = 48000);
 
 private:
-    std::vector<std::span<const float>> segments;
+    uint32_t rngState = 0x12345678u;
+    double nextTpdf();
 };
 
 }} // namespace HitHand::Core

@@ -1,31 +1,50 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 
 namespace HitHand { namespace DSP {
 
-// Консольный фейдер с логарифмической шкалой
 class Fader {
 public:
     struct Settings {
-        float minDb = -20.0f;   // -∞
-        float maxDb = 6.0f;     // +6 dB
-        float stepDb = 0.5f;    // Шаг ручек
-        float peakHoldDb = 3.0f; // Пиковый уровень для индикации
+        double minDb = -60.0;
+        double maxDb = 6.0;
+        double stepDb = 0.5;
     };
 
-    Fader(const Settings& settings = {});
+    explicit Fader(const Settings& s = {}) : settings(s) {}
 
-    void setVolume(float db);
-    float getVolume() const { return volume; }
-    float getPeakHold() const { return peakHold; }
-    void updatePeak(double level);
+    void setVolumeDb(double db) {
+        volumeDb = std::clamp(db, settings.minDb, settings.maxDb);
+    }
+
+    double getVolumeDb() const { return volumeDb; }
+
+    double getLinearGain() const {
+        if (volumeDb <= settings.minDb + 1e-6) return 0.0;
+        return std::pow(10.0, volumeDb / 20.0);
+    }
+
+    void updatePeak(double linearLevel) {
+        double absLevel = std::abs(linearLevel);
+        if (absLevel > peakHold) {
+            peakHold = absLevel;
+        } else {
+            peakHold *= 0.96;
+        }
+    }
+
+    double getPeakLinear() const { return peakHold; }
+
+    double getPeakDb() const {
+        if (peakHold < 1e-9) return -90.0;
+        return 20.0 * std::log10(peakHold);
+    }
 
 private:
-    float volume = 0.0f;
-    float peakHold = 0.0f;
+    double volumeDb = 0.0;
+    double peakHold = 0.0;
     Settings settings{};
-
-    double dbToGain(float db) const;
 };
 
 }} // namespace HitHand::DSP

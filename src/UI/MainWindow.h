@@ -1,57 +1,37 @@
 #pragma once
-#include <memory>
-#include <string>
-#include <functional>
+#include "../AudioEngine/AudioEngine.h"
+#include "Direct2DRenderer.h"
+#include <windows.h>
 
-namespace HitHand { namespace Master {
+namespace HitHand { namespace UI {
 
-// Главное окно (4-зонная сетка)
 class MainWindow {
 public:
-    enum class Zone {
-        WAVEFORM,       // Верхний центр — вейвформа
-        PLUGINS,        // Нижний центр — VST3 слоты
-        ANALYZERS,      // Правый верх — анализаторы
-        MASTER           // Правый низ — фейдер + EQ + VST bypass
-    };
-
-    MainWindow();
+    MainWindow() = default;
     ~MainWindow();
 
-    void init(const std::string& title = "HitHand Master v0.1");
-    void shutdown();
-
-    // Управление зонами
-    void setZoneHeight(Zone zone, int height);
-    void resize(int width, int height);
-
-    // Обработчики событий
-    using MouseCallback = std::function<void(int x, int y, Zone zone, int button)>;
-    void onMouseMove(MouseCallback callback);
-    void onMouseClick(MouseCallback callback);
-
-    // UI элементы
-    void setWaveformRenderer(std::unique_ptr<WaveformRenderer> renderer);
-    void setPluginViewRenderers(const std::vector<std::unique_ptr<PluginView>>& renderers);
-    void setAnalyzerView(std::unique_ptr<AnalyzerView> analyzer);
-    void setMasterView(std::unique_ptr<MasterView> master);
+    bool create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int nCmdShow);
+    int runMessageLoop();
 
 private:
-    void onResize(int w, int h);
-    void render();
+    static LRESULT CALLBACK staticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+    LRESULT handleMessage(UINT msg, WPARAM wParam, LPARAM lParam);
 
-    struct ZoneLayout {
-        Zone zone;
-        int x = 0;
-        int y = 0;
-        int width = 0;
-        int height = 0;
-    };
+    void buildMainMenu();
+    void handleCommand(WORD cmdId);
+    void handleMouseDown(int x, int y, bool rightButton);
+    void handleMouseMove(int x, int y);
+    void handleMouseWheel(int x, int y, short delta);
+    void updateFaderFromY(float y);
+    void openWavDialog();
+    void saveWavDialog();
+    void openVstDialog(size_t slotIndex);
 
-    std::string title;
-    std::vector<ZoneLayout> zones;
-    MouseCallback mouseMoveCallback;
-    MouseCallback mouseClickCallback;
+    HWND hwnd = nullptr;
+    Master::AudioEngine* engine = nullptr;
+    Direct2DRenderer renderer;
+    bool draggingFader = false;
+    bool scrubbingWave = false;
 };
 
-}} // namespace HitHand::Master
+}} // namespace HitHand::UI

@@ -1,57 +1,65 @@
 #pragma once
-#include <memory>
-#include <functional>
+#include "../ASIO/ASIOHost.h"
+#include "../Core/BufferManager.h"
+#include "MasterBus.h"
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <mutex>
+#include <string>
 
 namespace HitHand { namespace Master {
 
-// Аудио-движок с 64-bit float внутренней разрядностью
 class AudioEngine {
 public:
-    enum class State { STOPPED, RUNNING, PAUSED };
-
-    struct Config {
-        uint32_t sampleRate = 48000;
-        uint32_t bufferFrames = 512;
-        bool useASIO = true;
-        double internalSampleRate = 48000.0; // Всегда 48k для стабильности
-    };
+    static constexpr size_t kScopeSize = 256;
 
     AudioEngine() = default;
     ~AudioEngine();
 
-    void init(const Config& config);
+    bool init(uint32_t sampleRate = 48000, uint32_t bufferFrames = 512);
     void shutdown();
 
-    bool start();
-    void stop();
+    void play();
     void pause();
-    void resume();
+    void stop();
+    void togglePlay();
+    bool isPlaying() const { return playing.load(std::memory_order_acquire); }
 
-    // Доступ к буферу (через mutex)
-    std::span<const float> getBuffer() const { return buffer; }
-    std::span<float> getBufferMutable() { return buffer; }
+    bool loadFile(const std::string& path);
+    bool saveMasterFile(const std::string& path);
+    void loadTestSignal();
 
-    // Функция обработки (callback)
-    using ProcessCallback = std::function<void(float* buffer, uint32_t frames)>;
-    void setProcessCallback(ProcessCallback callback);
+    size_t getPlayhead() const { return playhead.load(std::memory_order_acquire); }
+    void setPlayhead(size_t frame);
+    size_t getTotalFrames() const;
+    uint32_t getSampleRate() const { return sampleRate; }
+    std::string getLoadedFileName() const { return loadedFileName; }
+    std::string getDeviceName() const { return audioOut.getDeviceName(); }
 
-    // Статус
-    State getState() const { return state.load(std::memory_order_relaxed); }
-    double getLatency() const { return latency; }
+    void copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins) const;
+    void copyScopeData(std::array<float, kScopeSize>& outScope) const;
+
+    MasterBus& getMasterBus() { return masterBus; }
+    const MasterBus& getMasterBus() const { return masterBus; }
 
 private:
-    void processAudio(float* buffer, uint32_t frames);
-    void scheduleProcessing();
+    void onAudioCallback(double* left, double* right, uint32_t frames);
 
-    Config config{};
-    std::atomic<State> state{State::STOPPED};
-    double latency = 0.0;
-    std::span<float> buffer;
-    ProcessCallback processCallback;
-    std::mutex bufferMutex;
-    bool processingScheduled = false;
+    uint32_t sampleRate = 48000;
+    uint32_t bufferFrames = 512;
+
+    ASIO::ASIOHost audioOut;
+    Core::BufferManager bufferMgr;
+    Core::AudioBuffer trackBuffer;
+    MasterBus masterBus;
+
+    mutable std::mutex trackMutex;
+    std::atomic<bool> playing{false};
+    std::atomic<size_t> playhead{0};
+    std::string loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
+
+    std::array<std::atomic<float>, kScopeSize> scopeRing{};
 };
 
 }} // namespace HitHand::Master

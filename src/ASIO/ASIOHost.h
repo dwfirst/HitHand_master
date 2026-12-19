@@ -1,37 +1,48 @@
 #pragma once
-#include <vector>
 #include <atomic>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
 
 namespace HitHand { namespace ASIO {
 
-// ASIO хост для Audient iD4 и других интерфейсов
 class ASIOHost {
 public:
-    ASIOHost();
+    struct Config {
+        uint32_t sampleRate = 48000;
+        uint32_t bufferFrames = 512;
+        uint32_t channels = 2;
+    };
+
+    using AudioCallback = std::function<void(double* left, double* right, uint32_t frames)>;
+
+    ASIOHost() = default;
     ~ASIOHost();
 
-    bool init();
+    bool init(const Config& cfg);
     void shutdown();
 
     bool start();
     void stop();
 
-    // Получение буфера (24-bit int)
-    std::span<uint8_t> getBuffer() const { return buffer; }
-    uint32_t getBufferSize() const { return bufferSize; }
-    uint32_t getSampleRate() const { return sampleRate; }
-
-    // Установка callback для обработки
-    using ProcessCallback = std::function<void(float* buffer, uint32_t frames)>;
-    void setProcessCallback(ProcessCallback callback);
+    void setCallback(AudioCallback cb) { callback = std::move(cb); }
+    bool isRunning() const { return running.load(std::memory_order_acquire); }
+    std::string getDeviceName() const { return deviceName; }
+    uint32_t getSampleRate() const { return config.sampleRate; }
+    uint32_t getBufferFrames() const { return config.bufferFrames; }
 
 private:
-    ASIOContext context;
+    void audioThreadLoop();
+
+    Config config{};
+    AudioCallback callback;
+    std::atomic<bool> initialized{false};
     std::atomic<bool> running{false};
-    std::span<uint8_t> buffer;
-    uint32_t bufferSize = 0;
-    uint32_t sampleRate = 48000;
-    ProcessCallback processCallback;
+    std::thread workerThread;
+    std::string deviceName = "Windows 24-bit PCM Out";
+    uint32_t rngState = 0x87654321u;
 };
 
 }} // namespace HitHand::ASIO

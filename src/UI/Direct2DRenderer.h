@@ -1,72 +1,78 @@
 #pragma once
+#include "../AudioEngine/AudioEngine.h"
 #include <d2d1.h>
-#include <d2d1_1.h>
 #include <dwrite.h>
 #include <windows.h>
+#include <string>
+#include <vector>
 
-namespace HitHand { namespace Master {
+namespace HitHand { namespace UI {
 
-// Рендер вейвформы через Direct2D
+struct ConsoleLayout {
+    D2D1_RECT_F topWaveform{};
+    D2D1_RECT_F hDivider{};
+    D2D1_RECT_F leftMaster{};
+    D2D1_RECT_F vDividerLeft{};
+    D2D1_RECT_F centerPlugins{};
+    D2D1_RECT_F vDividerRight{};
+    D2D1_RECT_F rightAnalyzers{};
+
+    D2D1_RECT_F btnPlay{};
+    D2D1_RECT_F btnStop{};
+    D2D1_RECT_F btnEqLow{};
+    D2D1_RECT_F btnEqMid{};
+    D2D1_RECT_F btnEqHigh{};
+    D2D1_RECT_F btnEqBypass{};
+    D2D1_RECT_F btnMono{};
+    D2D1_RECT_F btnDim{};
+    D2D1_RECT_F faderTrack{};
+    D2D1_RECT_F slotRects[3]{};
+    D2D1_RECT_F slotBypassRects[3]{};
+};
+
 class Direct2DRenderer {
 public:
-    Direct2DRenderer();
+    Direct2DRenderer() = default;
     ~Direct2DRenderer();
 
-    // Инициализация
     bool init(HWND hwnd);
     void shutdown();
+    void resize(UINT width, UINT height);
 
-    // Рендер вейвформы
-    void render(ID2D1HwndRenderTarget* target, const float* buffer, uint32_t frames, int zoomLevel = 1);
-
-    // Обновление пиков
-    void updatePeaks(const std::vector<float>& peaks);
+    ConsoleLayout computeLayout(float width, float height) const;
+    void render(const Master::AudioEngine& engine);
 
 private:
+    bool createDeviceResources();
+    void discardDeviceResources();
+    void drawText(const std::wstring& text, const D2D1_RECT_F& rect, ID2D1SolidColorBrush* brush, bool center = true, bool smallFont = false);
+
+    HWND targetHwnd = nullptr;
     ID2D1Factory* factory = nullptr;
-    ID2D1HwndRenderTarget* renderTarget = nullptr;
+    ID2D1HwndRenderTarget* rt = nullptr;
     IDWriteFactory* writeFactory = nullptr;
-    
-    // Цвета UI
-    D2D1_COLOR_F backgroundColor = {0.106f, 0.106f, 0.106f, 1.0f}; // #181A1D
-    D2D1_COLOR_F waveformColor = {0.302f, 0.894f, 0.706f, 1.0f}; // #4EE2B5
-    D2D1_COLOR_F peakColor = {0.588f, 0.961f, 0.835f, 1.0f}; // #8FF5D6
+    IDWriteTextFormat* fontMain = nullptr;
+    IDWriteTextFormat* fontSmall = nullptr;
+
+    ID2D1SolidColorBrush* brDeepSpace = nullptr;      // #212F3E center plugin stage
+    ID2D1SolidColorBrush* brPurpleNebula = nullptr;   // #5E4E75 smoky lilac 10px beams
+    ID2D1SolidColorBrush* brLilacHighlight = nullptr; // #8B75AB beam edge & headers
+    ID2D1SolidColorBrush* brCosmicSage = nullptr;     // #94AE95 sage text & grids
+    ID2D1SolidColorBrush* brNeonPulsar = nullptr;     // #F06FCF active switches
+    ID2D1SolidColorBrush* brDustyRose = nullptr;      // #E9A0A1 secondary metadata
+    ID2D1SolidColorBrush* brSwampBg = nullptr;        // #132218 monochrome CRT analyzer bg
+    ID2D1SolidColorBrush* brMatrixGreen = nullptr;    // #36BA01 active signal
+    ID2D1SolidColorBrush* brMatrixDark = nullptr;     // #009A22 emerald track fill
+    ID2D1SolidColorBrush* brAcidNeon = nullptr;       // #00FF2B pure impulse / cursor
+    ID2D1SolidColorBrush* brHotScarlet = nullptr;     // #FF4646 peak / clip
+    ID2D1SolidColorBrush* brSignalRed = nullptr;      // #CE3F3C hot zone
+    ID2D1SolidColorBrush* brMasterGrey = nullptr;     // #2A2E35 left master strip
+    ID2D1SolidColorBrush* brFaderCap = nullptr;       // #7C848E console fader cap
+    ID2D1SolidColorBrush* brDarkSlot = nullptr;       // #18232E plugin rack slot
+
+    std::vector<float> cachedMin;
+    std::vector<float> cachedMax;
+    size_t cachedFrames = 0;
 };
 
-// Рендерер анализаторов
-class AnalyzerRenderer {
-public:
-    AnalyzerRenderer();
-    ~AnalyzerRenderer();
-
-    void render(ID2D1HwndRenderTarget* target, const float* buffer, uint32_t frames);
-
-private:
-    ID2D1Factory* factory = nullptr;
-};
-
-// Рендерер мастер-шины (фейдер + EQ)
-class MasterRenderer {
-public:
-    MasterRenderer();
-    ~MasterRenderer();
-
-    void render(ID2D1HwndRenderTarget* target, float volumeDb, bool eqBypass, bool dim);
-
-private:
-    ID2D1Factory* factory = nullptr;
-};
-
-// Рендерер VST3 слотов
-class PluginRenderer {
-public:
-    PluginRenderer();
-    ~PluginRenderer();
-
-    void render(ID2D1HwndRenderTarget* target, uint32_t slotIndex, bool bypass);
-
-private:
-    ID2D1Factory* factory = nullptr;
-};
-
-}} // namespace HitHand::Master
+}} // namespace HitHand::UI
