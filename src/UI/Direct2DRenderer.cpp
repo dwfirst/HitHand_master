@@ -230,7 +230,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     drawBtn(L.btnPlay, engine.isPlaying() ? L"PAUSE" : L"PLAY", engine.isPlaying(), brAcidNeon);
     drawBtn(L.btnStop, L"STOP", false, brSignalRed);
 
-    wchar_t buf[64];
+    wchar_t buf[512];
     swprintf_s(buf, L"LOW %+.1fdB", eq.getLowGain());
     drawBtn(L.btnEqLow, buf, std::abs(eq.getLowGain()) > 0.05 && !eq.isBypassed(), brCosmicSage);
     swprintf_s(buf, L"MID %+.1fdB", eq.getMidGain());
