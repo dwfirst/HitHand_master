@@ -393,7 +393,9 @@ void AudioEngine::undoEdit() {
 
 
 
-bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset) {
+bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset, std::function<void(float)> onProgress) {
+    exportProgress.store(0.02f, std::memory_order_release);
+    if (onProgress) onProgress(0.02f);
     Core::AudioBuffer srcCopy;
     uint32_t srcRate = 48000;
     {
@@ -441,6 +443,7 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset)
     for (size_t off = 0; off < dstFrames; off += blk) {
         uint32_t n = static_cast<uint32_t>(std::min<size_t>(blk, dstFrames - off));
         renderBus.processStereo(resL.data() + off, resR.data() + off, n);
+        if ((off & 16383) == 0) { float p = 0.05f + 0.45f * (static_cast<float>(off) / static_cast<float>(dstFrames)); exportProgress.store(p, std::memory_order_release); if (onProgress) onProgress(p); }
     }
 
     // MP3 320 kbps export via Windows Media Foundation
@@ -498,6 +501,7 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset)
                         sample->SetSampleDuration(dur);
                         rtPos += dur;
                         writer->WriteSample(streamIdx, sample);
+                        if ((off & 16383) == 0) { float p = 0.50f + 0.48f * (static_cast<float>(off) / static_cast<float>(dstFrames)); exportProgress.store(p, std::memory_order_release); if (onProgress) onProgress(p); }
                         sample->Release();
                         buf->Release();
                     }
@@ -510,6 +514,9 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset)
             writer->Release();
         }
         MFShutdown();
+        exportProgress.store(ok ? 1.0f : 0.0f, std::memory_order_release);
+        if (ok && onProgress) onProgress(1.0f);
+        exportProgress.store(0.0f, std::memory_order_release);
         return ok;
     }
 
@@ -549,11 +556,16 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset)
             uint8_t bL[3] = { static_cast<uint8_t>(iL & 0xFF), static_cast<uint8_t>((iL >> 8) & 0xFF), static_cast<uint8_t>((iL >> 16) & 0xFF) };
             uint8_t bR[3] = { static_cast<uint8_t>(iR & 0xFF), static_cast<uint8_t>((iR >> 8) & 0xFF), static_cast<uint8_t>((iR >> 16) & 0xFF) };
             fwrite(bL, 1, 3, fp); fwrite(bR, 1, 3, fp);
+        if ((i & 32767) == 0) { float p = 0.50f + 0.48f * (static_cast<float>(i) / static_cast<float>(dstFrames)); exportProgress.store(p, std::memory_order_release); if (onProgress) onProgress(p); }
         }
     }
     fclose(fp);
+    exportProgress.store(1.0f, std::memory_order_release);
+    if (onProgress) onProgress(1.0f);
+    exportProgress.store(0.0f, std::memory_order_release);
     return true;
 }
 
 }} // namespace HitHand::Master
+
 

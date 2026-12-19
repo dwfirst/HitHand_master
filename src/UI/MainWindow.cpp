@@ -349,6 +349,26 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         if (ptInRectF(fx, fy, L.toolFadeIn))  { engine->applyFadeIn(); return; }
         if (ptInRectF(fx, fy, L.toolFadeOut)) { engine->applyFadeOut(); return; }
         if (ptInRectF(fx, fy, L.toolUndo))    { engine->undoEdit(); return; }
+        if (ptInRectF(fx, fy, L.toolSave)) {
+            std::string cur = engine->getLoadedFilePath();
+            if (!cur.empty()) {
+                int preset = 1;
+                if (cur.size() >= 4) {
+                    std::string ext = cur.substr(cur.size() - 4);
+                    for (auto& c : ext) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+                    if (ext == ".mp3") preset = 3;
+                }
+                auto progCb = [&](float) {
+                    renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob);
+                    UpdateWindow(hwnd);
+                };
+                engine->saveMasterFormatted(cur, preset, progCb);
+            } else {
+                saveWavDialog();
+            }
+            return;
+        }
+        if (ptInRectF(fx, fy, L.toolSaveAs))  { saveWavDialog(); return; }
     }
 
     if (!rightButton && ptInRectF(fx, fy, L.topWaveform)) {
@@ -547,13 +567,27 @@ void MainWindow::saveWavDialog() {
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = hwnd;
-    ofn.lpstrFilter = L"24-Bit WAV Audio (*.wav)\0*.wav\0";
+    ofn.lpstrFilter =
+        L"WAV 24-bit / 48 kHz (*.wav)\0*.wav\0"
+        L"WAV 16-bit / 44.1 kHz (*.wav)\0*.wav\0"
+        L"WAV 32-bit Float / 96 kHz (*.wav)\0*.wav\0"
+        L"MP3 320 kbps / 44.1 kHz (*.mp3)\0*.mp3\0";
+    ofn.nFilterIndex = 1;
     ofn.lpstrFile = fileBuf;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrDefExt = L"wav";
-    ofn.Flags = OFN_OVERWRITEPROMPT;
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
     if (GetSaveFileNameW(&ofn) && engine) {
-        engine->saveMasterFile(wideToUtf8(fileBuf));
+        int preset = (ofn.nFilterIndex == 2) ? 0 : ((ofn.nFilterIndex == 3) ? 2 : ((ofn.nFilterIndex == 4) ? 3 : 1));
+        std::string outPath = wideToUtf8(fileBuf);
+        if (preset == 3 && outPath.size() >= 4 && outPath.substr(outPath.size() - 4) == ".wav") {
+            outPath.replace(outPath.size() - 4, 4, ".mp3");
+        }
+        auto progCb = [&](float) {
+            renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob);
+            UpdateWindow(hwnd);
+        };
+        engine->saveMasterFormatted(outPath, preset, progCb);
     }
 }
 
@@ -570,6 +604,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 

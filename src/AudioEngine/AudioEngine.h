@@ -1,3 +1,4 @@
+#include <functional>
 #include <vector>
 #pragma once
 #include "../ASIO/ASIOHost.h"
@@ -29,7 +30,8 @@ public:
 
     bool loadFile(const std::string& path);
     bool saveMasterFile(const std::string& path);
-    bool saveMasterFormatted(const std::string& path, int formatPreset); // 0=16/44.1, 1=24/48, 2=32f/96, 3=MP3 320k
+    bool saveMasterFormatted(const std::string& path, int formatPreset, std::function<void(float)> onProgress = nullptr);
+    float getExportProgress() const { return exportProgress.load(std::memory_order_acquire); } // 0=16/44.1, 1=24/48, 2=32f/96, 3=MP3 320k
     std::string getLoadedFilePath() const { return loadedFilePath; }
     void loadTestSignal();
     void setNoiseMode(int mode) { noiseMode.store(mode, std::memory_order_release); } // 0=Off, 1=Pink, 2=Grey
@@ -85,6 +87,7 @@ private:
     std::atomic<size_t> selEnd{0};
     std::atomic<size_t> splitFrame{0};
     std::atomic<uint32_t> waveRevision{1};
+    std::atomic<float> exportProgress{0.0f};
     std::vector<Core::AudioBuffer> undoStack;
     std::string loadedFilePath;
     std::string loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
@@ -93,6 +96,7 @@ private:
 };
 
 }} // namespace HitHand::Master
+
 
 
 

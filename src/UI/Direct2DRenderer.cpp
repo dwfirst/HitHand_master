@@ -312,7 +312,9 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.toolTrim    = D2D1::RectF(tx, ty, tx + 58.0f, ty + th); tx += 62.0f;
     L.toolFadeIn  = D2D1::RectF(tx, ty, tx + 74.0f, ty + th); tx += 78.0f;
     L.toolFadeOut = D2D1::RectF(tx, ty, tx + 80.0f, ty + th); tx += 84.0f;
-    L.toolUndo    = D2D1::RectF(tx, ty, tx + 58.0f, ty + th);
+    L.toolUndo    = D2D1::RectF(tx, ty, tx + 56.0f, ty + th); tx += 60.0f;
+    L.toolSave    = D2D1::RectF(tx, ty, tx + 46.0f, ty + th); tx += 50.0f;
+    L.toolSaveAs  = D2D1::RectF(tx, ty, tx + 62.0f, ty + th);
 
     float bodyTop = topTotal + gap;
     float bodyBottom = std::max(bodyTop + minBodyH, h - pad);
@@ -428,10 +430,25 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     drawToolIconButton(L.toolFadeIn,  3, L"FADE IN",  false,           brVioletLed,  brVioletGlow);
     drawToolIconButton(L.toolFadeOut, 4, L"FADE OUT", false,           brVioletLed,  brVioletGlow);
     drawToolIconButton(L.toolUndo,    5, L"UNDO",     false,           brDustyRose,  brNeonPulsarGlow);
+    drawTactileButton(L.toolSave,     L"SAVE",    false, brAcidNeon, brAcidGlow);
+    drawTactileButton(L.toolSaveAs,   L"SAVE AS", false, brSkyLed,   brSkyGlow);
+
+    float expProg = engine.getExportProgress();
+    float infoLeft = L.toolSaveAs.right + 10.0f;
+    if (expProg > 0.001f) {
+        D2D1_RECT_F progBg = D2D1::RectF(infoLeft, L.topToolbar.top + 4.0f, infoLeft + 150.0f, L.topToolbar.bottom - 4.0f);
+        drawRoundedPanel(progBg, 4.0f, brDarkSlot, brAcidNeon, 1.0f);
+        float fillW = std::clamp(expProg, 0.0f, 1.0f) * ((progBg.right - progBg.left) - 4.0f);
+        rt->FillRectangle(D2D1::RectF(progBg.left + 2.0f, progBg.top + 2.0f, progBg.left + 2.0f + fillW, progBg.bottom - 2.0f), brAcidNeon);
+        wchar_t pBuf[32];
+        swprintf_s(pBuf, L"SAVING %.0f%%", expProg * 100.0f);
+        drawText(pBuf, progBg, brChassisBg, true, true);
+        infoLeft = progBg.right + 10.0f;
+    }
 
     std::wstring wname = toWideSafe(engine.getLoadedFileName());
     drawText(wname + L"  [" + toWideSafe(engine.getDeviceName()) + L"]",
-             D2D1::RectF(L.toolUndo.right + 12.0f, L.topToolbar.top, L.topToolbar.right - 10.0f, L.topToolbar.bottom),
+             D2D1::RectF(infoLeft, L.topToolbar.top, L.topToolbar.right - 10.0f, L.topToolbar.bottom),
              brCosmicSage, false, true);
 
     // Wide Multi-Color Dynamic Waveform
@@ -1009,6 +1026,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
