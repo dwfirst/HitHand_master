@@ -12,7 +12,7 @@ class MasterBus {
 public:
     struct Config {
         double sampleRate = 48000.0;
-        uint32_t maxBlockSize = 4096;
+        uint32_t bufferFrames = 4096;
     };
 
     MasterBus();
