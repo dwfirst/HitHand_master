@@ -450,7 +450,7 @@ void MainWindow::handleMouseMove(int x, int y) {
 
     if (draggingStripKnob >= 0) {
         double sens = (GetKeyState(VK_SHIFT) & 0x8000) ? 0.015 : 0.06;
-        double newVal = std::clamp(knobDragStartVal + (knobDragStartY - y) * sens, -10.0, 10.0);
+        double newVal = std::clamp(knobDragStartVal + (knobDragStartY - y) * sens, -15.0, 15.0);
         auto& eq = engine->getMasterBus().getEQ();
         if (draggingStripKnob == 0) eq.setLowShelf(85.0, newVal);
         else if (draggingStripKnob == 1) eq.setMidBell(2200.0, newVal, 1.1);
@@ -495,9 +495,9 @@ void MainWindow::handleMouseWheel(int x, int y, short delta) {
     auto& bus = engine->getMasterBus();
     auto& rack = bus.getRack();
 
-    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(85.0, std::clamp(bus.getEQ().getLowGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
-    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir * 0.5 * fine, -10.0, 10.0), 0.404); return; }
-    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, std::clamp(bus.getEQ().getHighGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
+    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(85.0, std::clamp(bus.getEQ().getLowGain() + dir * 0.5 * fine, -15.0, 15.0)); return; }
+    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir * 0.5 * fine, -15.0, 15.0), 0.404); return; }
+    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, std::clamp(bus.getEQ().getHighGain() + dir * 0.5 * fine, -15.0, 15.0)); return; }
 
     for (int p = 0; p < 16; ++p) {
         if (ptInRectF(fx, fy, L.rackKnobs[p])) {
@@ -561,6 +561,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 

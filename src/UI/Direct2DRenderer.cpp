@@ -547,11 +547,11 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     drawTactileButton(L.btnStop, L"STOP", false, brHotScarlet, brNeonPulsarGlow);
 
     swprintf_s(buf, L"%+.1f", eq.getLowGain());
-    drawRotaryKnob(L.knobEqLow, L"LOW", buf, (eq.getLowGain() + 10.0) / 20.0, true, eq.isBypassed(), brVioletLed, brVioletGlow);
+    drawRotaryKnob(L.knobEqLow, L"LOW", buf, (eq.getLowGain() + 15.0) / 30.0, true, eq.isBypassed(), brVioletLed, brVioletGlow);
     swprintf_s(buf, L"%+.1f", eq.getMidGain());
-    drawRotaryKnob(L.knobEqMid, L"MID", buf, (eq.getMidGain() + 10.0) / 20.0, true, eq.isBypassed(), brSkyLed, brSkyGlow);
+    drawRotaryKnob(L.knobEqMid, L"MID", buf, (eq.getMidGain() + 15.0) / 30.0, true, eq.isBypassed(), brSkyLed, brSkyGlow);
     swprintf_s(buf, L"%+.1f", eq.getHighGain());
-    drawRotaryKnob(L.knobEqHigh, L"HIGH", buf, (eq.getHighGain() + 10.0) / 20.0, true, eq.isBypassed(), brNeonPulsar, brNeonPulsarGlow);
+    drawRotaryKnob(L.knobEqHigh, L"HIGH", buf, (eq.getHighGain() + 15.0) / 30.0, true, eq.isBypassed(), brNeonPulsar, brNeonPulsarGlow);
 
     double curSolo = bus.getEqSoloFreq();
     auto drawSoloBadge = [&](const D2D1_RECT_F& kr, double targetHz) {
@@ -928,6 +928,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

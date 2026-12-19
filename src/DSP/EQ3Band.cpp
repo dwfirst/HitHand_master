@@ -54,7 +54,7 @@ void EQ3Band::updateCoefficients(double sampleRate) {
         double a0 = 1.0;
 
         if (b.type == BandType::LOW_SHELF) {
-            double beta = std::sqrt(A) / b.q;
+            double beta = std::sqrt((A * A + 1.0) / 1.0 - (A - 1.0) * (A - 1.0));
             a0 = (A + 1.0) + (A - 1.0) * cosW0 + beta * sinW0;
             f.b0 = (A * ((A + 1.0) - (A - 1.0) * cosW0 + beta * sinW0)) / a0;
             f.b1 = (2.0 * A * ((A - 1.0) - (A + 1.0) * cosW0)) / a0;
@@ -69,7 +69,7 @@ void EQ3Band::updateCoefficients(double sampleRate) {
             f.a1 = (-2.0 * cosW0) / a0;
             f.a2 = (1.0 - alpha / A) / a0;
         } else {
-            double beta = std::sqrt(A) / b.q;
+            double beta = std::sqrt((A * A + 1.0) / 1.0 - (A - 1.0) * (A - 1.0));
             a0 = (A + 1.0) - (A - 1.0) * cosW0 + beta * sinW0;
             f.b0 = (A * ((A + 1.0) + (A - 1.0) * cosW0 + beta * sinW0)) / a0;
             f.b1 = (-2.0 * A * ((A - 1.0) + (A + 1.0) * cosW0)) / a0;
@@ -111,6 +111,7 @@ void EQ3Band::processStereo(double sampleRate, double* left, double* right, uint
 }
 
 }} // namespace HitHand::DSP
+
 
 
 

@@ -187,10 +187,10 @@ double MasteringRack::getParamPlain(int id) const {
         case kSideHpfHz:   return 15.0 * std::pow(310.0 / 15.0, n); // 15 .. 310 Hz log
         case kPhaseDeg:    return -180.0 + n * 360.0;       // -180 .. +180 deg
         case kMsBalanceDb: return -6.0 + n * 12.0;          // -6 .. +6 dB
-        case kEqSubDb:     return -10.0 + n * 20.0;         // -10 .. +10 dB @ 65 Hz
-        case kEqBodyDb:    return -10.0 + n * 20.0;         // -10 .. +10 dB @ 300 Hz
-        case kEqPresDb:    return -10.0 + n * 20.0;         // -10 .. +10 dB @ 3.8 kHz
-        case kEqAirDb:     return -10.0 + n * 20.0;         // -10 .. +10 dB @ 10.5 kHz
+        case kEqSubDb:     return -15.0 + n * 30.0;         // -10 .. +10 dB @ 65 Hz
+        case kEqBodyDb:    return -15.0 + n * 30.0;         // -10 .. +10 dB @ 300 Hz
+        case kEqPresDb:    return -15.0 + n * 30.0;         // -10 .. +10 dB @ 3.8 kHz
+        case kEqAirDb:     return -15.0 + n * 30.0;         // -10 .. +10 dB @ 10.5 kHz
         case kCompLow:
         case kCompMid:
         case kCompHigh:
@@ -233,7 +233,7 @@ void MasteringRack::updateCoefficients() {
         // Tube-Tech / Pultec 47 Hz contour with complementary 95 Hz dip on boost
         calcLowShelf(sampleRate, 65.0, subDb * 1.15, 0.85, eqSubL);
         calcLowShelf(sampleRate, 65.0, subDb * 1.15, 0.85, eqSubR);
-        double dipDb = (subDb > 0.0) ? (-subDb * 0.32) : (-subDb * 0.18);
+        double dipDb = (subDb > 0.0) ? (-subDb * 0.30) : 0.0;
         calcPeak(sampleRate, 130.0, dipDb, 1.35, eqDipL);
         calcPeak(sampleRate, 130.0, dipDb, 1.35, eqDipR);
     }
@@ -470,6 +470,7 @@ void calcAllPassTarget(double sr, double phaseDeg, T& bq) {
     }
 }
 } // namespace HitHand::DSP
+
 
 
 
