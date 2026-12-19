@@ -2,6 +2,7 @@
 #include "../AudioEngine/AudioEngine.h"
 #include "Direct2DRenderer.h"
 #include <windows.h>
+#include <shellapi.h>
 
 namespace HitHand { namespace UI {
 
