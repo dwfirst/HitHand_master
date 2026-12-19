@@ -540,3 +540,4 @@ void MainWindow::openVstDialog(size_t slotIndex) {
 
 }} // namespace HitHand::UI
 
+

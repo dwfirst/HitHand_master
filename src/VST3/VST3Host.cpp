@@ -15,6 +15,7 @@ namespace {
 using TUID = char[16];
 using tresult = int32_t;
 constexpr tresult kResultOk = 0;
+constexpr tresult kNoInterface = static_cast<tresult>(0x80004002);
 
 struct PFactoryInfo {
     char vendor[64];
@@ -83,6 +84,10 @@ struct IEditController : public IPluginBase {
     virtual FUnknown* __stdcall createView(const char* name) = 0;
 };
 
+struct IPlugFrame : public FUnknown {
+    virtual tresult __stdcall resizeView(void* view, ViewRect* newSize) = 0;
+};
+
 struct IPlugView : public FUnknown {
     virtual tresult __stdcall isPlatformTypeSupported(const char* type) = 0;
     virtual tresult __stdcall attached(void* parent, const char* type) = 0;
@@ -93,26 +98,59 @@ struct IPlugView : public FUnknown {
     virtual tresult __stdcall getSize(ViewRect* size) = 0;
     virtual tresult __stdcall onSize(ViewRect* newSize) = 0;
     virtual tresult __stdcall onFocus(uint8_t state) = 0;
-    virtual tresult __stdcall setFrame(FUnknown* frame) = 0;
+    virtual tresult __stdcall setFrame(IPlugFrame* frame) = 0;
     virtual tresult __stdcall canResize() = 0;
     virtual tresult __stdcall checkSizeConstraint(ViewRect* rect) = 0;
 };
 
-// Steinberg VST3 Little-Endian COM IIDs
-constexpr TUID kIComponentIID      = { (char)0x6A,(char)0x4C,(char)0xA6,(char)0xE8,(char)0x5C,(char)0x9B,(char)0x42,(char)0x4A,(char)0xA2,(char)0xBD,(char)0x97,(char)0xE3,(char)0xBA,(char)0x71,(char)0x27,(char)0x73 };
-constexpr TUID kIEditControllerIID = { (char)0x67,(char)0xE5,(char)0xD7,(char)0xDC,(char)0x42,(char)0x1D,(char)0x4E,(char)0x4B,(char)0x9E,(char)0x20,(char)0x68,(char)0x7A,(char)0x20,(char)0x98,(char)0xCB,(char)0x58 };
-constexpr TUID kIPlugViewIID       = { (char)0xB2,(char)0x39,(char)0xC3,(char)0x5B,(char)0x0B,(char)0xC1,(char)0x3E,(char)0x45,(char)0x9F,(char)0x84,(char)0x75,(char)0x7A,(char)0xE8,(char)0x95,(char)0x3D,(char)0x5E };
+// Exact Steinberg VST3 COM Little-Endian IIDs (Windows x64 ABI)
+constexpr TUID kFUnknownIID         = { (char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0xC0,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x46 };
+constexpr TUID kIHostApplicationIID = { (char)0xE8,(char)0x5F,(char)0xE6,(char)0x58,(char)0xC6,(char)0x52,(char)0xC0,(char)0x4E,(char)0x96,(char)0x73,(char)0x47,(char)0x3E,(char)0x10,(char)0xED,(char)0x5F,(char)0x8E };
+constexpr TUID kIComponentIID       = { (char)0xE8,(char)0xA6,(char)0x4C,(char)0x6A,(char)0x9B,(char)0x5C,(char)0x4A,(char)0x42,(char)0xA2,(char)0xBD,(char)0x97,(char)0xE3,(char)0xBA,(char)0x71,(char)0x27,(char)0x73 };
+constexpr TUID kIEditControllerIID  = { (char)0xDC,(char)0xD7,(char)0xE5,(char)0x67,(char)0x1D,(char)0x42,(char)0x4B,(char)0x4E,(char)0x9E,(char)0x20,(char)0x68,(char)0x7A,(char)0x20,(char)0x98,(char)0xCB,(char)0x58 };
+constexpr TUID kICompHandlerIID     = { (char)0xE0,(char)0x60,(char)0x00,(char)0x93,(char)0xB9,(char)0x73,(char)0x6C,(char)0x46,(char)0xAD,(char)0xE9,(char)0x21,(char)0xDC,(char)0x7A,(char)0xE2,(char)0x45,(char)0x06 };
+constexpr TUID kIPlugViewIID        = { (char)0x5B,(char)0xC3,(char)0x39,(char)0xB2,(char)0xC1,(char)0x0B,(char)0x45,(char)0x3E,(char)0x9F,(char)0x84,(char)0x75,(char)0x7A,(char)0xE8,(char)0x95,(char)0x3D,(char)0x5E };
+constexpr TUID kIPlugFrameIID       = { (char)0x67,(char)0xCD,(char)0x7E,(char)0x36,(char)0xB9,(char)0x00,(char)0xC2,(char)0x4C,(char)0xBD,(char)0xCB,(char)0x03,(char)0x87,(char)0xBA,(char)0x02,(char)0xBE,(char)0x71 };
 
-class MinimalHostApp : public FUnknown {
+bool iidEqual(const TUID a, const TUID b) {
+    return std::memcmp(a, b, 16) == 0;
+}
+
+class HostApplicationImpl : public FUnknown {
 public:
-    tresult __stdcall queryInterface(const TUID, void** obj) override { if (obj) *obj = nullptr; return -1; }
+    tresult __stdcall queryInterface(const TUID _iid, void** obj) override {
+        if (iidEqual(_iid, kFUnknownIID) || iidEqual(_iid, kIHostApplicationIID)) {
+            if (obj) *obj = this;
+            return kResultOk;
+        }
+        if (obj) *obj = nullptr;
+        return kNoInterface;
+    }
     uint32_t __stdcall addRef() override { return 1; }
     uint32_t __stdcall release() override { return 1; }
+    virtual tresult __stdcall getName(char16_t* name) {
+        if (name) {
+            const char16_t title[] = u"HitHand Master";
+            std::memcpy(name, title, sizeof(title));
+        }
+        return kResultOk;
+    }
+    virtual tresult __stdcall createInstance(TUID, TUID, void** obj) {
+        if (obj) *obj = nullptr;
+        return kNoInterface;
+    }
 };
 
-class MinimalComponentHandler : public FUnknown {
+class ComponentHandlerImpl : public FUnknown {
 public:
-    tresult __stdcall queryInterface(const TUID, void** obj) override { if (obj) *obj = nullptr; return -1; }
+    tresult __stdcall queryInterface(const TUID _iid, void** obj) override {
+        if (iidEqual(_iid, kFUnknownIID) || iidEqual(_iid, kICompHandlerIID)) {
+            if (obj) *obj = this;
+            return kResultOk;
+        }
+        if (obj) *obj = nullptr;
+        return kNoInterface;
+    }
     uint32_t __stdcall addRef() override { return 1; }
     uint32_t __stdcall release() override { return 1; }
     virtual tresult __stdcall beginEdit(uint32_t) { return kResultOk; }
@@ -121,8 +159,29 @@ public:
     virtual tresult __stdcall restartComponent(int32_t) { return kResultOk; }
 };
 
-static MinimalHostApp g_hostApp;
-static MinimalComponentHandler g_compHandler;
+class PlugFrameImpl : public IPlugFrame {
+public:
+    tresult __stdcall queryInterface(const TUID _iid, void** obj) override {
+        if (iidEqual(_iid, kFUnknownIID) || iidEqual(_iid, kIPlugFrameIID)) {
+            if (obj) *obj = this;
+            return kResultOk;
+        }
+        if (obj) *obj = nullptr;
+        return kNoInterface;
+    }
+    uint32_t __stdcall addRef() override { return 1; }
+    uint32_t __stdcall release() override { return 1; }
+    tresult __stdcall resizeView(void* view, ViewRect* newSize) override {
+        if (view && newSize) {
+            reinterpret_cast<IPlugView*>(view)->onSize(newSize);
+        }
+        return kResultOk;
+    }
+};
+
+static HostApplicationImpl g_hostApp;
+static ComponentHandlerImpl g_compHandler;
+static PlugFrameImpl g_plugFrame;
 
 } // namespace
 
@@ -231,7 +290,8 @@ bool VST3Host::loadPlugin(size_t slotIndex, const std::string& bundlePath, void*
                                 }
                             }
                         }
-                        if (ctrl) { ctrl->setComponentHandler(&g_compHandler);
+                        if (ctrl) {
+                            ctrl->setComponentHandler(&g_compHandler);
                             if (FUnknown* rawView = ctrl->createView("editor")) {
                                 rawView->queryInterface(kIPlugViewIID, reinterpret_cast<void**>(&view));
                                 rawView->release();
@@ -266,6 +326,7 @@ void VST3Host::attachSlotEditor(size_t slotIndex, void* parentHwnd) {
     auto* view = reinterpret_cast<IPlugView*>(slots[slotIndex].plugViewPtr);
     if (!view) return;
     if (view->isPlatformTypeSupported("HWND") == kResultOk) {
+        view->setFrame(&g_plugFrame);
         view->attached(parentHwnd, "HWND");
         RECT rc{};
         GetClientRect(reinterpret_cast<HWND>(parentHwnd), &rc);
@@ -279,6 +340,7 @@ void VST3Host::detachSlotEditor(size_t slotIndex) {
     auto* view = reinterpret_cast<IPlugView*>(slots[slotIndex].plugViewPtr);
     if (view) {
         view->removed();
+        view->setFrame(nullptr);
     }
 }
 
@@ -328,4 +390,3 @@ void VST3Host::processStereo(double* left, double* right, uint32_t frames) {
 }
 
 }} // namespace HitHand::VST3
-
