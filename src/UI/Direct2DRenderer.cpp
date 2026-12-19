@@ -230,9 +230,9 @@ void Direct2DRenderer::drawToolIconButton(const D2D1_RECT_F& r, int toolId, cons
 
 void Direct2DRenderer::drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& label, const std::wstring& valStr, double norm, bool bipolar, bool bypassed, ID2D1SolidColorBrush* ledBrush, ID2D1SolidColorBrush* glowBrush) {
     float cx = 0.5f * (r.left + r.right);
-    float cy = r.top + 21.0f;
-    float knobR = 13.5f;
-    float ledR = 18.2f;
+    float cy = r.top + 17.5f;
+    float knobR = 11.5f;
+    float ledR = 15.5f;
 
     norm = std::clamp(norm, 0.0, 1.0);
     constexpr int numLeds = 15;
@@ -275,8 +275,8 @@ void Direct2DRenderer::drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& 
     float py2 = cy - (knobR - 2.0f) * std::cos(ptrAng);
     rt->DrawLine(D2D1::Point2F(px1, py1), D2D1::Point2F(px2, py2), bypassed ? brCosmicSage : ledBrush, 2.1f);
 
-    drawText(label, D2D1::RectF(r.left, cy + 15.0f, r.right, cy + 27.0f), brCosmicSage, true, true);
-    drawText(valStr, D2D1::RectF(r.left, cy + 26.0f, r.right, cy + 38.0f), bypassed ? brCosmicSage : brDustyRose, true, true);
+    drawText(label, D2D1::RectF(r.left, cy + 12.5f, r.right, cy + 23.0f), brCosmicSage, true, true);
+    drawText(valStr, D2D1::RectF(r.left, cy + 22.0f, r.right, cy + 32.5f), bypassed ? brCosmicSage : brDustyRose, true, true);
 }
 
 ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
@@ -284,7 +284,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     const float pad = 8.0f;
     const float gap = 6.0f;
     const float toolbarH = 28.0f;
-    const float waveH = 215.0f;
+    const float waveH = 265.0f;
     const float telemH = 44.0f;
     const float waveBottom = pad + toolbarH + 4.0f + waveH;
     const float telemTop = waveBottom + 5.0f;
@@ -374,7 +374,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
         float kAreaX = cx + 8.0f;
         float kAreaW = modW - 16.0f;
         float kw = kAreaW / 4.0f;
-        float ky = my + 16.0f;
+        float ky = my + 14.0f;
         for (int k = 0; k < 4; ++k) {
             L.rackKnobs[m * 4 + k] = D2D1::RectF(kAreaX + k * kw, ky, kAreaX + (k + 1) * kw, my + modH - 2.0f);
         }
@@ -653,7 +653,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
                 double grDb = byp ? 0.0 : rack.getBandGrDb(k);
                 int litLeds = std::clamp(static_cast<int>(std::llround((grDb / 6.0) * 6.0)), 0, 6);
                 float kCx = 0.5f * (L.rackKnobs[pid].left + L.rackKnobs[pid].right);
-                float ledY = L.rackKnobs[pid].top + 64.5f;
+                float ledY = L.rackKnobs[pid].top + 53.5f;
                 float spacing = 6.2f;
                 float startX = kCx - 2.5f * spacing;
                 for (int d = 0; d < 6; ++d) {
@@ -862,6 +862,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
