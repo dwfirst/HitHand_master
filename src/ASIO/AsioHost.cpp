@@ -247,9 +247,7 @@ void ASIOHost::stop() {
     nativeAsioActive.store(false, std::memory_order_release);
 }
 
-void ASIOHost::openControlPanel() {
-    openPanelRequest.store(true, std::memory_order_release);
-}
+void ASIOHost::openControlPanel() { if (g_asioCtx.drv) { g_asioCtx.drv->controlPanel(); } else { openPanelRequest.store(true, std::memory_order_release); } }
 
 void ASIOHost::audioThreadLoop() {
     OleInitialize(nullptr);
@@ -262,7 +260,7 @@ void ASIOHost::audioThreadLoop() {
         if (SUCCEEDED(CLSIDFromString(wClsid.c_str(), &clsid))) {
             INativeAsio* drv = nullptr;
             if (SUCCEEDED(CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER, clsid, reinterpret_cast<void**>(&drv))) && drv) {
-                if (drv->init(GetActiveWindow() ? GetActiveWindow() : GetDesktopWindow()) == 1) {
+                if (drv->init(config.sysHwnd ? config.sysHwnd : GetDesktopWindow()) == 1) {
                     long inCh = 0, outCh = 0;
                     long minSz = 64, maxSz = 4096, prefSz = 512, gran = 0;
                     drv->getChannels(&inCh, &outCh);
@@ -467,5 +465,6 @@ void ASIOHost::fallbackThreadLoop() {
 }
 
 }} // namespace HitHand::ASIO
+
 
 

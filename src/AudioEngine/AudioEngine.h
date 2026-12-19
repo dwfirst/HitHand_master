@@ -37,7 +37,8 @@ public:
     std::string getLoadedFileName() const { return loadedFileName; }
     std::string getDeviceName() const { return audioOut.getDeviceName(); }
     int getActiveDriverIndex() const { return audioOut.getActiveDriverIndex(); }
-    bool selectAudioDriver(int driverIndex);
+    bool selectAudioDriver(int driverIndex, void* hostHwnd = nullptr);
+    void setHostWindow(void* hwndPtr) { hostWindow = hwndPtr; }
     void openAsioControlPanel() { audioOut.openControlPanel(); }
 
     void copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins) const;
@@ -51,6 +52,7 @@ private:
 
     uint32_t sampleRate = 48000;
     uint32_t bufferFrames = 512;
+    void* hostWindow = nullptr;
 
     ASIO::ASIOHost audioOut;
     Core::BufferManager bufferMgr;
@@ -66,4 +68,5 @@ private:
 };
 
 }} // namespace HitHand::Master
+
 

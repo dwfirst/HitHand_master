@@ -19,6 +19,7 @@ public:
         uint32_t sampleRate = 48000;
         uint32_t bufferFrames = 512;
         uint32_t channels = 2;
+        void* sysHwnd = nullptr;
         int driverIndex = -1; // -1 = Windows Fallback, >= 0 = Native ASIO Driver
     };
 
@@ -60,3 +61,4 @@ private:
 };
 
 }} // namespace HitHand::ASIO
+

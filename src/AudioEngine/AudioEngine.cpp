@@ -33,12 +33,12 @@ bool AudioEngine::init(uint32_t sr, uint32_t frames) {
     return audioOut.start();
 }
 
-bool AudioEngine::selectAudioDriver(int driverIndex) {
+bool AudioEngine::selectAudioDriver(int driverIndex, void* hostHwnd) { if (hostHwnd) hostWindow = hostHwnd;
     ASIO::ASIOHost::Config outCfg{};
     outCfg.sampleRate = sampleRate;
     outCfg.bufferFrames = bufferFrames;
     outCfg.channels = 2;
-    outCfg.driverIndex = driverIndex;
+    outCfg.driverIndex = driverIndex; outCfg.sysHwnd = hostWindow;
     if (!audioOut.init(outCfg)) return false;
     audioOut.setCallback([this](double* l, double* r, uint32_t f) {
         onAudioCallback(l, r, f);
@@ -214,6 +214,7 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
 }
 
 }} // namespace HitHand::Master
+
 
 
 
