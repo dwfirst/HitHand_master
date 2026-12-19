@@ -90,8 +90,8 @@ bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int
     );
     if (!hwnd) return false;
 
-    OutputDebugStringA("MW: before buildMainMenu"); DragAcceptFiles(hwnd, TRUE);
-    buildMainMenu(); if (!renderer.init\n");fflush(lf);} 
+    DragAcceptFiles(hwnd, TRUE);
+    buildMainMenu();
     if (!renderer.init(hwnd)) return false;
 
     SetTimer(hwnd, 1, 16, nullptr);
@@ -264,13 +264,13 @@ void MainWindow::handleCommand(WORD cmdId) {
     if (cmdId >= ID_AUDIO_ASIO_BASE) {
         int drvIdx = static_cast<int>(cmdId - ID_AUDIO_ASIO_BASE);
         engine->selectAudioDriver(drvIdx);
-        buildMainMenu(); if (!renderer.init\n");fflush(lf);} 
+        buildMainMenu();
         DrawMenuBar(hwnd);
         return;
     }
     if (cmdId == ID_AUDIO_WIN_FALLBACK) {
         engine->selectAudioDriver(-1);
-        buildMainMenu(); if (!renderer.init\n");fflush(lf);} 
+        buildMainMenu();
         DrawMenuBar(hwnd);
         return;
     }
@@ -483,6 +483,5 @@ void MainWindow::openVstDialog(size_t slotIndex) {
 }
 
 }} // namespace HitHand::UI
-
 
 

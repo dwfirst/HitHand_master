@@ -1,0 +1,4 @@
+1: CoInit
+2: engine.init
+3: window.create
+4: messageLoop
