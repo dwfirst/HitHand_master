@@ -572,10 +572,119 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
     return true;
 }
 
+
+static std::string getPresetFilePath(int slot) {
+    char* localApp = nullptr;
+    size_t len = 0;
+    std::string dir = ".";
+    if (_dupenv_s(&localApp, &len, "LOCALAPPDATA") == 0 && localApp) {
+        dir = std::string(localApp) + "\\Programs\\HitHandMaster";
+        free(localApp);
+        CreateDirectoryA(dir.c_str(), nullptr);
+    }
+    if (slot < 0) return dir + "\\last_session.cfg";
+    return dir + "\\preset_" + std::to_string(slot + 1) + ".cfg";
+}
+
+bool AudioEngine::savePresetSlot(int slot) {
+    std::string path = getPresetFilePath(slot);
+    FILE* fp = nullptr;
+    fopen_s(&fp, path.c_str(), "w");
+    if (!fp) return false;
+
+    const auto& eq = masterBus.getEQ();
+    const auto& r = masterBus.getRack();
+    fprintf(fp, "EQ %.6f %.6f %.6f %d\n", eq.getLowGain(), eq.getMidGain(), eq.getHighGain(), eq.isBypassed() ? 1 : 0);
+    fprintf(fp, "BUS %.6f %d %d %d\n", masterBus.getFader().getVolumeDb(), masterBus.isMono() ? 1 : 0, masterBus.isDim() ? 1 : 0, masterBus.isMr4Cal() ? 1 : 0);
+    fprintf(fp, "ROUTE %d %d %d\n", r.isRouteMsAfterEq() ? 1 : 0, r.isRouteSatBeforeComp() ? 1 : 0, r.isRouteMsLimLink() ? 1 : 0);
+    fprintf(fp, "BYP %d %d %d %d\n", r.isModuleBypassed(0) ? 1 : 0, r.isModuleBypassed(1) ? 1 : 0, r.isModuleBypassed(2) ? 1 : 0, r.isModuleBypassed(3) ? 1 : 0);
+    fprintf(fp, "PARAMS");
+    for (int p = 0; p < DSP::kNumRackParams; ++p) {
+        fprintf(fp, " %.6f", r.getParamNormalized(p));
+    }
+    fprintf(fp, "\n");
+    fclose(fp);
+    if (slot >= 0) activePresetSlot.store(slot, std::memory_order_release);
+    return true;
+}
+
+bool AudioEngine::loadPresetSlot(int slot) {
+    std::string path = getPresetFilePath(slot);
+    FILE* fp = nullptr;
+    fopen_s(&fp, path.c_str(), "r");
+    auto& eq = masterBus.getEQ();
+    auto& r = masterBus.getRack();
+
+    if (!fp) {
+        if (slot < 0 || slot > 3) return false;
+        // Built-in factory presets P1..P4 if user hasn't overwritten the slot yet
+        eq.setLowShelf(85.0, 0.0); eq.setMidBell(2200.0, 0.0, 1.1); eq.setHighShelf(8500.0, 0.0); eq.setBypass(false);
+        for (int m = 0; m < 4; ++m) r.setModuleBypass(m, false);
+        r.setParamNormalized(DSP::kMsWidth, 1.25 / 2.65);
+        r.setParamNormalized(DSP::kSideHpfHz, 0.15);
+        r.setParamNormalized(DSP::kPhaseDeg, 0.5);
+        r.setParamNormalized(DSP::kMsBalanceDb, 0.5);
+        r.setParamNormalized(DSP::kEqSubDb, 0.5);
+        r.setParamNormalized(DSP::kEqBodyDb, 0.5);
+        r.setParamNormalized(DSP::kEqPresDb, 0.5);
+        r.setParamNormalized(DSP::kEqAirDb, 0.5);
+        r.setParamNormalized(DSP::kNotchLoHz, 0.0);
+        r.setParamNormalized(DSP::kNotchHiHz, 0.0);
+        r.setParamNormalized(DSP::kCompLow, 0.18);
+        r.setParamNormalized(DSP::kCompMid, 0.15);
+        r.setParamNormalized(DSP::kCompHigh, 0.15);
+        r.setParamNormalized(DSP::kCompMix, 1.0);
+        r.setParamNormalized(DSP::kTubeDrive, 0.15);
+        r.setParamNormalized(DSP::kTapeSat, 0.15);
+        r.setParamNormalized(DSP::kLimThreshDb, 0.92); // -1.0 dB ceiling
+        r.setParamNormalized(DSP::kOutTrimDb, 0.5);
+
+        if (slot == 1) { // P2: WARM TAPE
+            r.setParamNormalized(DSP::kEqSubDb, 0.56);
+            r.setParamNormalized(DSP::kEqAirDb, 0.55);
+            r.setParamNormalized(DSP::kTubeDrive, 0.42);
+            r.setParamNormalized(DSP::kTapeSat, 0.48);
+        } else if (slot == 2) { // P3: CLUB PUNCH
+            r.setParamNormalized(DSP::kSideHpfHz, 0.42);
+            r.setParamNormalized(DSP::kEqSubDb, 0.58);
+            r.setParamNormalized(DSP::kCompLow, 0.45);
+            r.setParamNormalized(DSP::kCompMid, 0.35);
+            r.setParamNormalized(DSP::kLimThreshDb, 0.85);
+        } else if (slot == 3) { // P4: WIDE AIR
+            r.setParamNormalized(DSP::kMsWidth, 1.55 / 2.65);
+            r.setParamNormalized(DSP::kEqPresDb, 0.54);
+            r.setParamNormalized(DSP::kEqAirDb, 0.62);
+            r.setParamNormalized(DSP::kCompHigh, 0.32);
+        }
+        activePresetSlot.store(slot, std::memory_order_release);
+        return true;
+    }
+
+    double lo = 0, mid = 0, hi = 0, faderDb = 0;
+    int eqByp = 0, mono = 0, dim = 0, cal = 0, r0 = 0, r1 = 0, r2 = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0;
+    if (fscanf_s(fp, "EQ %lf %lf %lf %d\n", &lo, &mid, &hi, &eqByp) == 4) {
+        eq.setLowShelf(85.0, lo); eq.setMidBell(2200.0, mid, 1.1); eq.setHighShelf(8500.0, hi); eq.setBypass(eqByp != 0);
+    }
+    if (fscanf_s(fp, "BUS %lf %d %d %d\n", &faderDb, &mono, &dim, &cal) == 4) {
+        masterBus.getFader().setVolumeDb(faderDb);
+        masterBus.setMono(mono != 0); masterBus.setDim(dim != 0); masterBus.setMr4Cal(cal != 0);
+    }
+    if (fscanf_s(fp, "ROUTE %d %d %d\n", &r0, &r1, &r2) == 3) {
+        r.setRouteMsAfterEq(r0 != 0); r.setRouteSatBeforeComp(r1 != 0); r.setRouteMsLimLink(r2 != 0);
+    }
+    if (fscanf_s(fp, "BYP %d %d %d %d\n", &b0, &b1, &b2, &b3) == 4) {
+        r.setModuleBypass(0, b0 != 0); r.setModuleBypass(1, b1 != 0); r.setModuleBypass(2, b2 != 0); r.setModuleBypass(3, b3 != 0);
+    }
+    char tag[32] = {};
+    if (fscanf_s(fp, "%31s", tag, (unsigned)_countof(tag)) == 1 && std::string(tag) == "PARAMS") {
+        for (int p = 0; p < DSP::kNumRackParams; ++p) {
+            double v = 0.0;
+            if (fscanf_s(fp, "%lf", &v) == 1) r.setParamNormalized(p, v);
+        }
+    }
+    fclose(fp);
+    if (slot >= 0) activePresetSlot.store(slot, std::memory_order_release);
+    return true;
+}
 }} // namespace HitHand::Master
-
-
-
-
-
 

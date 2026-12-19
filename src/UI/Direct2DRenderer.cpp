@@ -314,7 +314,8 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.toolFadeOut = D2D1::RectF(tx, ty, tx + 80.0f, ty + th); tx += 84.0f;
     L.toolUndo    = D2D1::RectF(tx, ty, tx + 56.0f, ty + th); tx += 60.0f;
     L.toolSave    = D2D1::RectF(tx, ty, tx + 46.0f, ty + th); tx += 50.0f;
-    L.toolSaveAs  = D2D1::RectF(tx, ty, tx + 62.0f, ty + th);
+    L.toolSaveAs  = D2D1::RectF(tx, ty, tx + 62.0f, ty + th); tx += 68.0f;
+    for (int p = 0; p < 4; ++p) { L.presetBtns[p] = D2D1::RectF(tx, ty, tx + 26.0f, ty + th); tx += 29.0f; }
 
     float bodyTop = topTotal + gap;
     float bodyBottom = std::max(bodyTop + minBodyH, h - pad);
@@ -432,9 +433,14 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     drawToolIconButton(L.toolUndo,    5, L"UNDO",     false,           brDustyRose,  brNeonPulsarGlow);
     drawTactileButton(L.toolSave,     L"SAVE",    false, brAcidNeon, brAcidGlow);
     drawTactileButton(L.toolSaveAs,   L"SAVE AS", false, brSkyLed,   brSkyGlow);
+    int actPreset = engine.getActivePresetSlot();
+    const wchar_t* pLabels[4] = { L"P1", L"P2", L"P3", L"P4" };
+    for (int p = 0; p < 4; ++p) {
+        drawTactileButton(L.presetBtns[p], pLabels[p], actPreset == p, brGoldLed, brGoldGlow);
+    }
 
     float expProg = engine.getExportProgress();
-    float infoLeft = L.toolSaveAs.right + 10.0f;
+    float infoLeft = L.presetBtns[3].right + 10.0f;
     if (expProg > 0.001f) {
         D2D1_RECT_F progBg = D2D1::RectF(infoLeft, L.topToolbar.top + 4.0f, infoLeft + 150.0f, L.topToolbar.bottom - 4.0f);
         drawRoundedPanel(progBg, 4.0f, brDarkSlot, brAcidNeon, 1.0f);
@@ -1046,6 +1052,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

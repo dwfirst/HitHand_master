@@ -245,6 +245,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
         case WM_DESTROY:
+            if (engine) engine->savePresetSlot(-1);
             KillTimer(hwnd, 1);
             PostQuitMessage(0);
             return 0;
@@ -369,6 +370,20 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
             return;
         }
         if (ptInRectF(fx, fy, L.toolSaveAs))  { saveWavDialog(); return; }
+    }
+    for (int p = 0; p < 4; ++p) {
+        if (ptInRectF(fx, fy, L.presetBtns[p])) {
+            if (rightButton) {
+                engine->savePresetSlot(p);
+                engine->savePresetSlot(-1);
+            } else {
+                engine->loadPresetSlot(p);
+                engine->savePresetSlot(-1);
+            }
+            return;
+        }
+    }
+    if (!rightButton && ptInRectF(fx, fy, L.topToolbar)) {
     }
 
     if (!rightButton && ptInRectF(fx, fy, L.topWaveform)) {
@@ -629,6 +644,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 

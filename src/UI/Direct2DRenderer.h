@@ -25,6 +25,7 @@ struct ConsoleLayout {
     D2D1_RECT_F toolUndo{};
     D2D1_RECT_F toolSave{};
     D2D1_RECT_F toolSaveAs{};
+    D2D1_RECT_F presetBtns[4]{};
 
     D2D1_RECT_F btnPlay{};
     D2D1_RECT_F btnStop{};
@@ -127,6 +128,7 @@ private:
 };
 
 }} // namespace HitHand::UI
+
 
 
 
