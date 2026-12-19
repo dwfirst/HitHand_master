@@ -518,6 +518,31 @@ void MainWindow::handleMouseWheel(int x, int y, short delta) {
     float fx = static_cast<float>(x);
     float fy = static_cast<float>(y);
     double dir = (delta > 0) ? 1.0 : -1.0;
+    if (ptInRectF(fx, fy, L.topWaveform)) {
+        float wfLeft = L.topWaveform.left + 10.0f;
+        float wfRight = L.topWaveform.right - 10.0f;
+        double rel = std::clamp(static_cast<double>(fx - wfLeft) / std::max(1.0f, wfRight - wfLeft), 0.0, 1.0);
+        double span = viewEnd - viewStart;
+        if (GetKeyState(VK_SHIFT) & 0x8000) {
+            double shift = -dir * span * 0.20;
+            if (viewStart + shift < 0.0) shift = -viewStart;
+            if (viewEnd + shift > 1.0) shift = 1.0 - viewEnd;
+            viewStart += shift;
+            viewEnd += shift;
+        } else {
+            double cursorNorm = viewStart + rel * span;
+            double factor = (delta > 0) ? 0.75 : (1.0 / 0.75);
+            double newSpan = std::clamp(span * factor, 1.0 / 32.0, 1.0);
+            double newStart = cursorNorm - rel * newSpan;
+            double newEnd = newStart + newSpan;
+            if (newStart < 0.0) { newStart = 0.0; newEnd = newSpan; }
+            if (newEnd > 1.0) { newEnd = 1.0; newStart = std::max(0.0, 1.0 - newSpan); }
+            viewStart = newStart;
+            viewEnd = newEnd;
+        }
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return;
+    }
     double fine = (GetKeyState(VK_SHIFT) & 0x8000) ? 0.25 : 1.0;
     auto& bus = engine->getMasterBus();
     auto& rack = bus.getRack();
