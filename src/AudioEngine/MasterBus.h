@@ -88,6 +88,10 @@ private:
     std::atomic<double> energyPct{0.0};
     double smoothKwPower = 1e-9;
     double smoothRmsPower = 1e-9;
+    double smoothPeakHold = 1e-9;
+    double smoothPunch = 8.0;
+    double smoothEnergy = 0.0;
 };
 
 }} // namespace HitHand::Master
+

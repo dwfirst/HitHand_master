@@ -498,36 +498,43 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     double lufsVal = bus.getLufs();
 
     wchar_t buf[256];
-    // Card 0: LOUDNESS (TRUE PEAK / RMS)
-    drawMetalModule(L.telemetryCards[0], 6.0f, brDeepSpace, peakDb > 0.0 ? brHotScarlet : brSkyLed);
-    drawText(L"LOUDNESS // PEAK & RMS", D2D1::RectF(L.telemetryCards[0].left + 8.0f, L.telemetryCards[0].top + 3.0f, L.telemetryCards[0].right - 8.0f, L.telemetryCards[0].top + 17.0f), brCosmicSage, false, true);
+    auto drawDimmedPixelCard = [&](int idx, const wchar_t* title, const wchar_t* valText, float fillNorm, ID2D1SolidColorBrush* accentBr) {
+        const D2D1_RECT_F& cr = L.telemetryCards[idx];
+        drawMetalModule(cr, 6.0f, brSwampBg, brMatrixDark);
+        drawText(title, D2D1::RectF(cr.left + 8.0f, cr.top + 2.0f, cr.right - 8.0f, cr.top + 15.0f), brCosmicSage, false, true);
+        drawText(valText, D2D1::RectF(cr.left + 8.0f, cr.top + 14.0f, cr.right - 8.0f, cr.bottom - 10.0f), accentBr, false, true);
+
+        // Dimmed pixel matrix bar along the bottom of each LCD screen
+        float bx0 = cr.left + 8.0f;
+        float bw = (cr.right - cr.left) - 16.0f;
+        float by = cr.bottom - 8.0f;
+        constexpr int nPix = 32;
+        float pw = (bw - (nPix - 1) * 1.2f) / nPix;
+        int litPix = std::clamp(static_cast<int>(std::llround(fillNorm * nPix)), 0, nPix);
+        for (int p = 0; p < nPix; ++p) {
+            float px = bx0 + p * (pw + 1.2f);
+            rt->FillRectangle(D2D1::RectF(px, by, px + pw, by + 3.2f), (p < litPix) ? accentBr : brMatrixDark);
+        }
+    };
+
     swprintf_s(buf, L"PEAK %+.1f dB  |  RMS %.1f dB", peakDb, rmsVal);
-    drawText(buf, D2D1::RectF(L.telemetryCards[0].left + 8.0f, L.telemetryCards[0].top + 19.0f, L.telemetryCards[0].right - 8.0f, L.telemetryCards[0].bottom - 3.0f),
-             peakDb > 0.0 ? brHotScarlet : (peakDb > -3.0 ? brOrangeWarn : brSkyLed), false, false);
+    drawDimmedPixelCard(0, L"LOUDNESS // PEAK & RMS", buf, static_cast<float>(std::clamp((peakDb + 48.0) / 51.0, 0.0, 1.0)),
+                        peakDb > -0.1 ? brHotScarlet : (peakDb > -3.0 ? brOrangeWarn : brCyanRetro));
 
-    // Card 1: ENERGY DENSITY
-    drawMetalModule(L.telemetryCards[1], 6.0f, brDeepSpace, brGoldLed);
-    drawText(L"ENERGY // TRACK DENSITY", D2D1::RectF(L.telemetryCards[1].left + 8.0f, L.telemetryCards[1].top + 3.0f, L.telemetryCards[1].right - 8.0f, L.telemetryCards[1].top + 17.0f), brCosmicSage, false, true);
     swprintf_s(buf, L"%.0f%%  (%s)", energyVal, energyVal > 75.0 ? L"HIGH DRIVE" : (energyVal > 40.0 ? L"BALANCED" : L"DYNAMIC"));
-    drawText(buf, D2D1::RectF(L.telemetryCards[1].left + 8.0f, L.telemetryCards[1].top + 19.0f, L.telemetryCards[1].right - 8.0f, L.telemetryCards[1].bottom - 3.0f), brGoldLed, false, false);
+    drawDimmedPixelCard(1, L"ENERGY // TRACK DENSITY", buf, static_cast<float>(energyVal / 100.0), brGoldLed);
 
-    // Card 2: PUNCH / CREST FACTOR
-    drawMetalModule(L.telemetryCards[2], 6.0f, brDeepSpace, brNeonPulsar);
-    drawText(L"PUNCH // TRANSIENT CREST", D2D1::RectF(L.telemetryCards[2].left + 8.0f, L.telemetryCards[2].top + 3.0f, L.telemetryCards[2].right - 8.0f, L.telemetryCards[2].top + 17.0f), brCosmicSage, false, true);
     swprintf_s(buf, L"%.1f dB  (%s)", punchVal, punchVal < 6.5 ? L"BRICKWALL" : (punchVal < 11.5 ? L"PUNCHY" : L"OPEN"));
-    drawText(buf, D2D1::RectF(L.telemetryCards[2].left + 8.0f, L.telemetryCards[2].top + 19.0f, L.telemetryCards[2].right - 8.0f, L.telemetryCards[2].bottom - 3.0f), brNeonPulsar, false, false);
+    drawDimmedPixelCard(2, L"PUNCH // TRANSIENT CREST", buf, static_cast<float>(std::clamp(punchVal / 18.0, 0.0, 1.0)), brNeonPulsar);
 
-    // Card 3: LUFS FOR STREAMING PLATFORMS
     const wchar_t* platTag = L"QUIET / MASTER";
     if (lufsVal >= -9.5) platTag = L"CLUB / EDM -8";
     else if (lufsVal >= -12.5) platTag = L"APPLE / TIDAL -11";
     else if (lufsVal >= -15.5) platTag = L"SPOTIFY / YT -14";
     else if (lufsVal >= -18.5) platTag = L"BROADCAST -16";
-    drawMetalModule(L.telemetryCards[3], 6.0f, brDeepSpace, brAcidNeon);
-    drawText(L"LUFS (BS.1770) // PLATFORMS", D2D1::RectF(L.telemetryCards[3].left + 8.0f, L.telemetryCards[3].top + 3.0f, L.telemetryCards[3].right - 8.0f, L.telemetryCards[3].top + 17.0f), brCosmicSage, false, true);
     swprintf_s(buf, L"%.1f LUFS  [%s]", lufsVal, platTag);
-    drawText(buf, D2D1::RectF(L.telemetryCards[3].left + 8.0f, L.telemetryCards[3].top + 19.0f, L.telemetryCards[3].right - 8.0f, L.telemetryCards[3].bottom - 3.0f),
-             lufsVal > -7.5 ? brOrangeWarn : brAcidNeon, false, false);
+    drawDimmedPixelCard(3, L"LUFS (BS.1770) // PLATFORMS", buf, static_cast<float>(std::clamp((lufsVal + 36.0) / 32.0, 0.0, 1.0)),
+                        lufsVal > -7.5 ? brOrangeWarn : brAcidNeon);
 
     // Left Console Master Strip
     drawText(L"CONSOLE // MASTER STRIP", D2D1::RectF(L.leftMaster.left, L.leftMaster.top + 3.0f, L.leftMaster.right, L.leftMaster.top + 19.0f), brDustyRose, true, true);
@@ -749,13 +756,23 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     for (size_t i = 0; i + 1 < scope.size(); i += 2) {
         float l = scope[i];
         float r = scope[i + 1];
+        float chPeak = std::max(std::abs(l), std::abs(r));
         float mid = (l + r) * 0.707f;
         float side = (l - r) * 0.707f;
-        float mag = std::hypot(mid, side);
-        float px = std::clamp(xyCx + side * xyRx * 1.3f, xyWin.left + 3.0f, xyWin.right - 3.0f);
-        float py = std::clamp(xyCy - mid * xyRy * 1.3f, xyWin.top + 3.0f, xyWin.bottom - 3.0f);
-        ID2D1SolidColorBrush* ptCol = (mag > 0.95f) ? brHotScarlet : ((mag > 0.70f) ? brOrangeWarn : ((std::abs(side) > std::abs(mid)) ? brNeonPulsar : brCyanRetro));
-        rt->FillRectangle(D2D1::RectF(px - 1.3f, py - 1.3f, px + 1.3f, py + 1.3f), ptCol);
+        // Boost stereo Side axis display sensitivity so stereo field spreads naturally across the X-Y scope
+        float xNorm = std::tanh(side * 2.8f);
+        float yNorm = std::tanh(mid * 1.6f);
+        float px = std::clamp(xyCx + xNorm * xyRx * 0.96f, xyWin.left + 3.0f, xyWin.right - 3.0f);
+        float py = std::clamp(xyCy - yNorm * xyRy * 0.96f, xyWin.top + 3.0f, xyWin.bottom - 3.0f);
+
+        ID2D1SolidColorBrush* ptCol = brCyanRetro;
+        if (chPeak >= 0.98f || peakDb >= -0.1) ptCol = brHotScarlet;       // True digital clip / overload
+        else if (chPeak >= 0.71f) ptCol = brOrangeWarn;                    // -3 .. 0 dBFS hot zone
+        else if (std::abs(side) > std::abs(mid) * 0.85f) ptCol = brNeonPulsar; // Wide stereo energy
+        else ptCol = brAcidNeon;
+
+        float dotSz = (chPeak >= 0.98f) ? 2.0f : 1.35f;
+        rt->FillRectangle(D2D1::RectF(px - dotSz, py - dotSz, px + dotSz, py + dotSz), ptCol);
     }
 
     ay = specWin.bottom + 8.0f;
@@ -822,3 +839,4 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+

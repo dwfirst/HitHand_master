@@ -154,22 +154,34 @@ void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
     double prevC = correlation.load(std::memory_order_relaxed);
     correlation.store(prevC * 0.8 + corr * 0.2, std::memory_order_relaxed);
 
+    // Studio 400ms ITU-R BS.1770 Momentary Integration + Smooth Peak Hold (no erratic jumping)
+    double dt = static_cast<double>(frames) / currentSampleRate;
+    double alpha400ms = 1.0 - std::exp(-dt / 0.40);
+    double alphaPeak  = 1.0 - std::exp(-dt / 0.65);
+
     double meanSq = blockSq / static_cast<double>(frames);
     double meanKw = blockKwSq / static_cast<double>(frames);
-    smoothRmsPower = smoothRmsPower * 0.85 + meanSq * 0.15;
-    smoothKwPower  = smoothKwPower  * 0.92 + meanKw * 0.08;
+    smoothRmsPower += alpha400ms * (meanSq - smoothRmsPower);
+    smoothKwPower  += alpha400ms * (meanKw - smoothKwPower);
+
+    double peakMax = std::max(maxL, maxR);
+    if (peakMax > smoothPeakHold) smoothPeakHold = peakMax;
+    else smoothPeakHold += alphaPeak * (peakMax - smoothPeakHold);
 
     double rmsVal = (smoothRmsPower > 1e-12) ? (10.0 * std::log10(smoothRmsPower)) : -60.0;
     double lufsVal = (smoothKwPower > 1e-12) ? (-0.691 + 10.0 * std::log10(smoothKwPower)) : -60.0;
-    double peakMax = std::max(maxL, maxR);
-    double peakDbVal = (peakMax > 1e-9) ? (20.0 * std::log10(peakMax)) : -60.0;
-    double crest = std::clamp(peakDbVal - rmsVal, 0.0, 24.0);
-    double energy = std::clamp((rmsVal + 36.0) / 32.0 * 100.0, 0.0, 100.0);
+    double peakDbVal = (smoothPeakHold > 1e-9) ? (20.0 * std::log10(smoothPeakHold)) : -60.0;
+
+    double targetCrest = std::clamp(peakDbVal - rmsVal, 0.0, 24.0);
+    double targetEnergy = std::clamp((rmsVal + 36.0) / 32.0 * 100.0, 0.0, 100.0);
+    smoothPunch  += alpha400ms * (targetCrest - smoothPunch);
+    smoothEnergy += alpha400ms * (targetEnergy - smoothEnergy);
 
     rmsDb.store(rmsVal, std::memory_order_relaxed);
     lufsDb.store(lufsVal, std::memory_order_relaxed);
-    punchDb.store(crest, std::memory_order_relaxed);
-    energyPct.store(energy, std::memory_order_relaxed);
+    punchDb.store(smoothPunch, std::memory_order_relaxed);
+    energyPct.store(smoothEnergy, std::memory_order_relaxed);
 }
 
 }} // namespace HitHand::Master
+
