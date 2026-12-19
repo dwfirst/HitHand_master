@@ -199,7 +199,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            if (engine) renderer.render(*engine, activeEditTool, hoverWaveNorm);
+            if (engine) renderer.render(*engine, activeEditTool, hoverWaveNorm, draggingRackKnob);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -570,6 +570,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 

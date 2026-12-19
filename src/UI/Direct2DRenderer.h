@@ -59,7 +59,7 @@ public:
     void resize(UINT width, UINT height);
 
     ConsoleLayout computeLayout(float width, float height) const;
-    void render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm);
+    void render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm, int activeDragParam = -1);
 
 private:
     bool createDeviceResources();
@@ -123,6 +123,7 @@ private:
 };
 
 }} // namespace HitHand::UI
+
 
 
 

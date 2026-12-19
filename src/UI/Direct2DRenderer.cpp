@@ -399,7 +399,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     return L;
 }
 
-void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm) {
+void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm, int activeDragParam) {
     if (!createDeviceResources()) return;
 
     D2D1_SIZE_F sz = rt->GetSize();
@@ -885,6 +885,20 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         }
     }
 
+    if (activeDragParam == DSP::kNotchLoHz || activeDragParam == DSP::kNotchHiHz) {
+        double hz = rack.getParamPlain(activeDragParam);
+        if (hz > 20.0) {
+            double t = std::clamp(std::log(hz / fMin) / std::log(fMax / fMin), 0.0, 1.0);
+            float nx = specWin.left + 3.0f + static_cast<float>(t) * (sInnerW - 1.0f);
+            float nyTop = specWin.top + 2.0f;
+            float nyBot = specWin.bottom - 13.5f;
+            rt->DrawLine(D2D1::Point2F(nx, nyTop), D2D1::Point2F(nx, nyBot), brSkyGlow, 6.0f);
+            rt->DrawLine(D2D1::Point2F(nx, nyTop), D2D1::Point2F(nx, nyBot), brSkyLed, 2.0f);
+            rt->DrawLine(D2D1::Point2F(nx - 4.0f, nyTop), D2D1::Point2F(nx, nyTop + 5.0f), brCyanRetro, 1.6f);
+            rt->DrawLine(D2D1::Point2F(nx + 4.0f, nyTop), D2D1::Point2F(nx, nyTop + 5.0f), brCyanRetro, 1.6f);
+        }
+    }
+
     for (int z = 1; z < 4; ++z) {
         float divX = specWin.left + 3.0f + (z * 9) * (cellW + 1.0f) - 0.5f;
         rt->DrawLine(D2D1::Point2F(divX, specWin.top + 2.0f), D2D1::Point2F(divX, specWin.bottom - 13.0f), brPurpleNebula, 0.7f);
@@ -995,6 +1009,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
