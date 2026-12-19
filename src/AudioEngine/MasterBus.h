@@ -1,7 +1,8 @@
 #pragma once
 #include "../DSP/EQ3Band.h"
 #include "../DSP/Fader.h"
-#include "../VST3/VST3Host.h"
+#include "../DSP/MasteringRack.h"
+#include <array>
 #include <atomic>
 #include <cstdint>
 
@@ -9,16 +10,9 @@ namespace HitHand { namespace Master {
 
 class MasterBus {
 public:
-    struct Config {
-        double sampleRate = 48000.0;
-        uint32_t bufferFrames = 512;
-    };
-
-    MasterBus() = default;
-    ~MasterBus() = default;
-
-    void init(const Config& cfg);
-    void processStereo(double* left, double* right, uint32_t frames);
+    MasterBus();
+    void setSampleRate(double sr);
+    void process(double* left, double* right, uint32_t frames);
 
     DSP::EQ3Band& getEQ() { return eq; }
     const DSP::EQ3Band& getEQ() const { return eq; }
@@ -26,30 +20,53 @@ public:
     DSP::Fader& getFader() { return fader; }
     const DSP::Fader& getFader() const { return fader; }
 
-    VST3::VST3Host& getVST3() { return vst3; }
-    const VST3::VST3Host& getVST3() const { return vst3; }
+    DSP::MasteringRack& getRack() { return rack; }
+    const DSP::MasteringRack& getRack() const { return rack; }
 
-    void setMono(bool enable) { monoEnabled.store(enable, std::memory_order_release); }
-    bool isMono() const { return monoEnabled.load(std::memory_order_acquire); }
+    void setMono(bool m) { mono.store(m, std::memory_order_release); }
+    bool isMono() const { return mono.load(std::memory_order_acquire); }
 
-    void setDim(bool enable) { dimEnabled.store(enable, std::memory_order_release); }
-    bool isDim() const { return dimEnabled.load(std::memory_order_acquire); }
+    void setDim(bool d) { dim.store(d, std::memory_order_release); }
+    bool isDim() const { return dim.load(std::memory_order_acquire); }
 
-    double getPeakLeft() const { return peakL.load(std::memory_order_acquire); }
-    double getPeakRight() const { return peakR.load(std::memory_order_acquire); }
-    double getCorrelation() const { return phaseCorr.load(std::memory_order_acquire); }
+    void setMr4Cal(bool c) { mr4Cal.store(c, std::memory_order_release); }
+    bool isMr4Cal() const { return mr4Cal.load(std::memory_order_acquire); }
+
+    double getPeakLeft() const { return peakLeft.load(std::memory_order_relaxed); }
+    double getPeakRight() const { return peakRight.load(std::memory_order_relaxed); }
+    double getPeakMid() const { return peakMid.load(std::memory_order_relaxed); }
+    double getPeakSide() const { return peakSide.load(std::memory_order_relaxed); }
+    double getCorrelation() const { return correlation.load(std::memory_order_relaxed); }
 
 private:
-    Config config{};
+    struct CalBiquad {
+        double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
+        double z1 = 0.0, z2 = 0.0;
+        void reset() { z1 = z2 = 0.0; }
+        double process(double x) {
+            double y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            return y;
+        }
+    };
+
+    void updateMr4Filters(double sr);
+
     DSP::EQ3Band eq;
     DSP::Fader fader;
-    VST3::VST3Host vst3;
+    DSP::MasteringRack rack;
+    std::atomic<bool> mono{false};
+    std::atomic<bool> dim{false};
+    std::atomic<bool> mr4Cal{false};
+    std::array<CalBiquad, 5> calL{};
+    std::array<CalBiquad, 5> calR{};
 
-    std::atomic<bool> monoEnabled{false};
-    std::atomic<bool> dimEnabled{false};
-    std::atomic<double> peakL{0.0};
-    std::atomic<double> peakR{0.0};
-    std::atomic<double> phaseCorr{1.0};
+    std::atomic<double> peakLeft{0.0};
+    std::atomic<double> peakRight{0.0};
+    std::atomic<double> peakMid{0.0};
+    std::atomic<double> peakSide{0.0};
+    std::atomic<double> correlation{1.0};
 };
 
 }} // namespace HitHand::Master

@@ -9,8 +9,8 @@ add_executable(HitHand_Master WIN32
     resources.rc
     src/Core/BufferManager.cpp
     src/DSP/EQ3Band.cpp
+    src/DSP/MasteringRack.cpp
     src/ASIO/ASIOHost.cpp
-    src/VST3/VST3Host.cpp
     src/AudioEngine/MasterBus.cpp
     src/AudioEngine/AudioEngine.cpp
     src/UI/Direct2DRenderer.cpp

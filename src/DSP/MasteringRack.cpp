@@ -1,0 +1,418 @@
+#include "MasteringRack.h"
+#include <algorithm>
+#include <cmath>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+namespace HitHand { namespace DSP {
+
+namespace {
+void calcHighPass(double sr, double freq, double q, auto& bq) {
+    double w0 = 2.0 * M_PI * std::clamp(freq, 10.0, sr * 0.45) / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    bq.b0 = ((1.0 + cosW) * 0.5) / a0;
+    bq.b1 = (-(1.0 + cosW)) / a0;
+    bq.b2 = ((1.0 + cosW) * 0.5) / a0;
+    bq.a1 = (-2.0 * cosW) / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+}
+
+void calcLowPass(double sr, double freq, double q, auto& bq) {
+    double w0 = 2.0 * M_PI * std::clamp(freq, 10.0, sr * 0.45) / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    bq.b0 = ((1.0 - cosW) * 0.5) / a0;
+    bq.b1 = (1.0 - cosW) / a0;
+    bq.b2 = ((1.0 - cosW) * 0.5) / a0;
+    bq.a1 = (-2.0 * cosW) / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+}
+
+void calcLowShelf(double sr, double freq, double gainDb, double slope, auto& bq) {
+    double A = std::pow(10.0, gainDb / 40.0);
+    double w0 = 2.0 * M_PI * freq / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW * 0.5 * std::sqrt((A + 1.0 / A) * (1.0 / slope - 1.0) + 2.0);
+    double twoSqrtAAlpha = 2.0 * std::sqrt(A) * alpha;
+    double a0 = (A + 1.0) + (A - 1.0) * cosW + twoSqrtAAlpha;
+    bq.b0 = (A * ((A + 1.0) - (A - 1.0) * cosW + twoSqrtAAlpha)) / a0;
+    bq.b1 = (2.0 * A * ((A - 1.0) - (A + 1.0) * cosW)) / a0;
+    bq.b2 = (A * ((A + 1.0) - (A - 1.0) * cosW - twoSqrtAAlpha)) / a0;
+    bq.a1 = (-2.0 * ((A - 1.0) + (A + 1.0) * cosW)) / a0;
+    bq.a2 = ((A + 1.0) + (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
+}
+
+void calcHighShelf(double sr, double freq, double gainDb, double slope, auto& bq) {
+    double A = std::pow(10.0, gainDb / 40.0);
+    double w0 = 2.0 * M_PI * std::min(freq, sr * 0.45) / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW * 0.5 * std::sqrt((A + 1.0 / A) * (1.0 / slope - 1.0) + 2.0);
+    double twoSqrtAAlpha = 2.0 * std::sqrt(A) * alpha;
+    double a0 = (A + 1.0) - (A - 1.0) * cosW + twoSqrtAAlpha;
+    bq.b0 = (A * ((A + 1.0) + (A - 1.0) * cosW + twoSqrtAAlpha)) / a0;
+    bq.b1 = (-2.0 * A * ((A - 1.0) + (A + 1.0) * cosW)) / a0;
+    bq.b2 = (A * ((A + 1.0) + (A - 1.0) * cosW - twoSqrtAAlpha)) / a0;
+    bq.a1 = (2.0 * ((A - 1.0) - (A + 1.0) * cosW)) / a0;
+    bq.a2 = ((A + 1.0) - (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
+}
+
+void calcPeak(double sr, double freq, double gainDb, double q, auto& bq) {
+    double A = std::pow(10.0, gainDb / 40.0);
+    double w0 = 2.0 * M_PI * freq / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW / (2.0 * q);
+    double a0 = 1.0 + alpha / A;
+    bq.b0 = (1.0 + alpha * A) / a0;
+    bq.b1 = (-2.0 * cosW) / a0;
+    bq.b2 = (1.0 - alpha * A) / a0;
+    bq.a1 = (-2.0 * cosW) / a0;
+    bq.a2 = (1.0 - alpha / A) / a0;
+}
+
+void calcAllPass(double sr, double phaseDeg, auto& bq) {
+    // 2nd-order All-Pass phase rotation around 420 Hz center
+    double freq = 420.0;
+    double w0 = 2.0 * M_PI * freq / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double q = 0.707;
+    double alpha = sinW / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    double mix = std::clamp(phaseDeg / 180.0, -1.0, 1.0);
+    double apB0 = (1.0 - alpha) / a0;
+    double apB1 = (-2.0 * cosW) / a0;
+    double apB2 = 1.0;
+    bq.b0 = (1.0 - std::abs(mix)) + mix * apB0;
+    bq.b1 = mix * apB1;
+    bq.b2 = mix * apB2;
+    bq.a1 = (-2.0 * cosW) / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+}
+} // namespace
+
+MasteringRack::MasteringRack() {
+    // Default neutral studio state
+    params[kMsWidth].store(1.25 / 2.65);   // 100% width (-0.25 .. 2.40 => span 2.65)
+    params[kSideHpfHz].store(0.0);         // 15 Hz (off)
+    params[kPhaseDeg].store(0.5);          // 0 deg
+    params[kMsBalanceDb].store(0.5);       // 0.0 dB
+    params[kEqSubDb].store(0.5);           // 0.0 dB
+    params[kEqBodyDb].store(0.5);          // 0.0 dB
+    params[kEqPresDb].store(0.5);          // 0.0 dB
+    params[kEqAirDb].store(0.5);           // 0.0 dB
+    params[kCompLow].store(0.0);
+    params[kCompMid].store(0.0);
+    params[kCompHigh].store(0.0);
+    params[kCompMix].store(1.0);           // 100% wet
+    params[kTubeDrive].store(0.0);
+    params[kTapeSat].store(0.0);
+    params[kLimThreshDb].store(1.0);       // 0.0 dB ceiling
+    params[kOutTrimDb].store(0.5);         // 0.0 dB
+    for (auto& b : modBypass) b.store(false);
+    setSampleRate(48000.0);
+}
+
+void MasteringRack::setSampleRate(double sr) {
+    sampleRate = (sr > 8000.0) ? sr : 48000.0;
+    lastSideHz = -1.0;
+    lastSub = -999.0;
+    calcLowPass(sampleRate, 160.0, 0.707, xoverLowL);
+    calcLowPass(sampleRate, 160.0, 0.707, xoverLowR);
+    calcHighPass(sampleRate, 3500.0, 0.707, xoverHighL);
+    calcHighPass(sampleRate, 3500.0, 0.707, xoverHighR);
+    reset();
+}
+
+void MasteringRack::reset() {
+    sideHpf1.reset(); sideHpf2.reset();
+    apfL.reset(); apfR.reset();
+    eqSubL.reset(); eqSubR.reset(); eqDipL.reset(); eqDipR.reset();
+    eqBodyL.reset(); eqBodyR.reset(); eqPresL.reset(); eqPresR.reset();
+    eqAirL.reset(); eqAirR.reset();
+    xoverLowL.reset(); xoverLowR.reset(); xoverHighL.reset(); xoverHighR.reset();
+    envLow = envMid = envHigh = 0.0;
+    limEnvL = limEnvR = 1.0;
+    gainReductionDb.store(0.0);
+}
+
+void MasteringRack::setParamNormalized(int id, double norm) {
+    if (id >= 0 && id < kNumRackParams) {
+        params[id].store(std::clamp(norm, 0.0, 1.0), std::memory_order_release);
+    }
+}
+
+double MasteringRack::getParamNormalized(int id) const {
+    if (id >= 0 && id < kNumRackParams) return params[id].load(std::memory_order_acquire);
+    return 0.0;
+}
+
+double MasteringRack::getParamPlain(int id) const {
+    double n = getParamNormalized(id);
+    switch (id) {
+        case kMsWidth:     return -25.0 + n * 265.0;        // -25% .. +240%
+        case kSideHpfHz:   return 15.0 * std::pow(310.0 / 15.0, n); // 15 .. 310 Hz log
+        case kPhaseDeg:    return -180.0 + n * 360.0;       // -180 .. +180 deg
+        case kMsBalanceDb: return -6.0 + n * 12.0;          // -6 .. +6 dB
+        case kEqSubDb:     return -6.0 + n * 12.0;          // -6 .. +6 dB @ 47 Hz
+        case kEqBodyDb:    return -6.0 + n * 12.0;          // -6 .. +6 dB @ 300 Hz
+        case kEqPresDb:    return -6.0 + n * 12.0;          // -6 .. +6 dB @ 3.8 kHz
+        case kEqAirDb:     return -6.0 + n * 12.0;          // -6 .. +6 dB @ 15.7 kHz
+        case kCompLow:
+        case kCompMid:
+        case kCompHigh:
+        case kCompMix:
+        case kTubeDrive:
+        case kTapeSat:     return n * 100.0;                // 0 .. 100%
+        case kLimThreshDb: return -12.0 + n * 12.0;         // -12.0 .. 0.0 dB
+        case kOutTrimDb:   return -6.0 + n * 12.0;          // -6.0 .. +6.0 dB
+        default:           return n;
+    }
+}
+
+void MasteringRack::setModuleBypass(int modIdx, bool bypass) {
+    if (modIdx >= 0 && modIdx < 4) modBypass[modIdx].store(bypass, std::memory_order_release);
+}
+
+bool MasteringRack::isModuleBypassed(int modIdx) const {
+    if (modIdx >= 0 && modIdx < 4) return modBypass[modIdx].load(std::memory_order_acquire);
+    return false;
+}
+
+void MasteringRack::updateCoefficients() {
+    double sideHz = getParamPlain(kSideHpfHz);
+    if (std::abs(sideHz - lastSideHz) > 0.05) {
+        lastSideHz = sideHz;
+        calcHighPass(sampleRate, sideHz, 0.707, sideHpf1);
+        calcHighPass(sampleRate, sideHz, 0.707, sideHpf2);
+    }
+
+    double phDeg = getParamPlain(kPhaseDeg);
+    if (std::abs(phDeg - lastPhaseDeg) > 0.1) {
+        lastPhaseDeg = phDeg;
+        calcAllPass(sampleRate, phDeg, apfL);
+        calcAllPass(sampleRate, phDeg, apfR);
+    }
+
+    double subDb = getParamPlain(kEqSubDb);
+    if (std::abs(subDb - lastSub) > 0.01) {
+        lastSub = subDb;
+        // Tube-Tech / Pultec 47 Hz contour with complementary 95 Hz dip on boost
+        calcLowShelf(sampleRate, 47.0, subDb * 1.15, 0.85, eqSubL);
+        calcLowShelf(sampleRate, 47.0, subDb * 1.15, 0.85, eqSubR);
+        double dipDb = (subDb > 0.0) ? (-subDb * 0.32) : (-subDb * 0.18);
+        calcPeak(sampleRate, 95.0, dipDb, 1.35, eqDipL);
+        calcPeak(sampleRate, 95.0, dipDb, 1.35, eqDipR);
+    }
+
+    double bodyDb = getParamPlain(kEqBodyDb);
+    if (std::abs(bodyDb - lastBody) > 0.01) {
+        lastBody = bodyDb;
+        calcPeak(sampleRate, 300.0, bodyDb, 0.65, eqBodyL);
+        calcPeak(sampleRate, 300.0, bodyDb, 0.65, eqBodyR);
+    }
+
+    double presDb = getParamPlain(kEqPresDb);
+    if (std::abs(presDb - lastPres) > 0.01) {
+        lastPres = presDb;
+        // Tube-Tech proportional-Q behavior
+        double propQ = 0.75 + std::abs(presDb) * 0.14;
+        calcPeak(sampleRate, 3800.0, presDb, propQ, eqPresL);
+        calcPeak(sampleRate, 3800.0, presDb, propQ, eqPresR);
+    }
+
+    double airDb = getParamPlain(kEqAirDb);
+    if (std::abs(airDb - lastAir) > 0.01) {
+        lastAir = airDb;
+        calcHighShelf(sampleRate, 15700.0, airDb, 0.75, eqAirL);
+        calcHighShelf(sampleRate, 15700.0, airDb, 0.75, eqAirR);
+    }
+}
+
+void MasteringRack::processMsMatrix(double& l, double& r) {
+    if (isModuleBypassed(0)) return;
+    if (std::abs(lastPhaseDeg) > 0.5) {
+        l = apfL.process(l);
+        r = apfR.process(r);
+    }
+    double mid = 0.5 * (l + r);
+    double side = 0.5 * (l - r);
+
+    if (lastSideHz > 16.0) {
+        side = sideHpf2.process(sideHpf1.process(side));
+    }
+
+    double width = getParamPlain(kMsWidth) * 0.01; // -0.25 .. 2.40
+    double balDb = getParamPlain(kMsBalanceDb);
+    double sideGain = std::pow(10.0, balDb / 20.0);
+    double normComp = 1.0 / std::sqrt(0.5 + 0.5 * std::min(width * width, 3.0));
+
+    mid *= normComp;
+    side *= width * sideGain * normComp;
+
+    l = mid + side;
+    r = mid - side;
+}
+
+void MasteringRack::processTubeTechEq(double& l, double& r) {
+    if (isModuleBypassed(1)) return;
+    l = eqAirL.process(eqPresL.process(eqBodyL.process(eqDipL.process(eqSubL.process(l)))));
+    r = eqAirR.process(eqPresR.process(eqBodyR.process(eqDipR.process(eqSubR.process(r)))));
+}
+
+void MasteringRack::processOptoMulticomp(double& l, double& r) {
+    if (isModuleBypassed(2)) return;
+    double cLow  = getParamNormalized(kCompLow);
+    double cMid  = getParamNormalized(kCompMid);
+    double cHigh = getParamNormalized(kCompHigh);
+    double mix   = getParamNormalized(kCompMix);
+    if (mix <= 0.001 || (cLow <= 0.001 && cMid <= 0.001 && cHigh <= 0.001)) return;
+
+    double lowL  = xoverLowL.process(l);
+    double lowR  = xoverLowR.process(r);
+    double highL = xoverHighL.process(l);
+    double highR = xoverHighR.process(r);
+    double midL  = l - lowL - highL;
+    double midR  = r - lowR - highR;
+
+    auto optoBand = [&](double& bL, double& bR, double amt, double& env, double attMs, double relMs, double threshBase) {
+        if (amt <= 0.001) return;
+        double det = std::max(std::abs(bL), std::abs(bR));
+        double att = std::exp(-1.0 / (0.001 * attMs * sampleRate));
+        double rel = std::exp(-1.0 / (0.001 * relMs * sampleRate));
+        env = (det > env) ? (att * env + (1.0 - att) * det) : (rel * env + (1.0 - rel) * det);
+
+        double thresh = std::pow(10.0, (threshBase - amt * 18.0) / 20.0);
+        double gain = 1.0;
+        if (env > thresh) {
+            double ratio = 1.0 + amt * 3.0; // up to 4:1 optical knee
+            double over = env / thresh;
+            gain = std::pow(over, (1.0 / ratio) - 1.0);
+        }
+        double makeup = 1.0 + amt * 0.22;
+        bL *= gain * makeup;
+        bR *= gain * makeup;
+    };
+
+    optoBand(lowL,  lowR,  cLow,  envLow,  22.0, 180.0, -10.0);
+    optoBand(midL,  midR,  cMid,  envMid,  12.0, 110.0, -11.0);
+    optoBand(highL, highR, cHigh, envHigh,  4.0,  65.0, -12.0);
+
+    double wetL = lowL + midL + highL;
+    double wetR = lowR + midR + highR;
+    l = l * (1.0 - mix) + wetL * mix;
+    r = r * (1.0 - mix) + wetR * mix;
+}
+
+void MasteringRack::processManleyStage(double& l, double& r, double& maxGr) {
+    if (isModuleBypassed(3)) return;
+    double tube = getParamNormalized(kTubeDrive);
+    double iron = getParamNormalized(kTapeSat);
+    double ceilDb = getParamPlain(kLimThreshDb);
+    double outDb = getParamPlain(kOutTrimDb);
+
+    // 1. Manley 12AU7 Asymmetric Tube Stage (even + odd harmonics)
+    if (tube > 0.001) {
+        double drv = 1.0 + tube * 2.8;
+        auto tubeShape = [&](double x) {
+            double v = x * drv;
+            double asym = v + 0.14 * tube * v * v;
+            double sat = std::tanh(asym);
+            return sat / std::tanh(drv);
+        };
+        l = tubeShape(l);
+        r = tubeShape(r);
+    }
+
+    // 2. Manley Nickel Output Transformer Iron Saturation
+    if (iron > 0.001) {
+        double k = 1.0 + iron * 1.8;
+        auto ironCurve = [&](double x) {
+            double ax = std::abs(x * k);
+            double y = (x * k) / (1.0 + 0.35 * ax);
+            return y / (k / (1.0 + 0.35 * k));
+        };
+        l = ironCurve(l);
+        r = ironCurve(r);
+    }
+
+    // 3. True-Peak Brickwall Limiter (Stereo Linked or M/S Independent)
+    double ceiling = std::pow(10.0, ceilDb / 20.0);
+    double relCoeff = std::exp(-1.0 / (0.045 * sampleRate));
+
+    if (!isRouteMsLimLink()) {
+        double peak = std::max(std::abs(l), std::abs(r));
+        double targetGain = (peak > ceiling && peak > 1e-12) ? (ceiling / peak) : 1.0;
+        limEnvL = (targetGain < limEnvL) ? targetGain : (relCoeff * limEnvL + (1.0 - relCoeff) * targetGain);
+        limEnvR = limEnvL;
+        l *= limEnvL;
+        r *= limEnvR;
+        double gr = (limEnvL < 0.9999) ? (-20.0 * std::log10(limEnvL)) : 0.0;
+        if (gr > maxGr) maxGr = gr;
+    } else {
+        double mid = 0.5 * (l + r);
+        double side = 0.5 * (l - r);
+        double tM = (std::abs(mid) > ceiling) ? (ceiling / std::abs(mid)) : 1.0;
+        double tS = (std::abs(side) > ceiling) ? (ceiling / std::abs(side)) : 1.0;
+        limEnvL = (tM < limEnvL) ? tM : (relCoeff * limEnvL + (1.0 - relCoeff) * tM);
+        limEnvR = (tS < limEnvR) ? tS : (relCoeff * limEnvR + (1.0 - relCoeff) * tS);
+        mid *= limEnvL;
+        side *= limEnvR;
+        l = mid + side;
+        r = mid - side;
+        double minEnv = std::min(limEnvL, limEnvR);
+        double gr = (minEnv < 0.9999) ? (-20.0 * std::log10(minEnv)) : 0.0;
+        if (gr > maxGr) maxGr = gr;
+    }
+
+    double outGain = std::pow(10.0, outDb / 20.0);
+    l *= outGain;
+    r *= outGain;
+}
+
+void MasteringRack::processStereo(double* left, double* right, uint32_t frames) {
+    if (!left || !right || frames == 0) return;
+    updateCoefficients();
+
+    bool msAfterEq = isRouteMsAfterEq();
+    bool satBeforeComp = isRouteSatBeforeComp();
+    double maxGr = 0.0;
+
+    for (uint32_t i = 0; i < frames; ++i) {
+        double l = left[i];
+        double r = right[i];
+
+        if (!msAfterEq) {
+            processMsMatrix(l, r);
+            processTubeTechEq(l, r);
+        } else {
+            processTubeTechEq(l, r);
+            processMsMatrix(l, r);
+        }
+
+        if (!satBeforeComp) {
+            processOptoMulticomp(l, r);
+            processManleyStage(l, r, maxGr);
+        } else {
+            processManleyStage(l, r, maxGr);
+            processOptoMulticomp(l, r);
+        }
+
+        left[i] = l;
+        right[i] = r;
+    }
+
+    double prevGr = gainReductionDb.load(std::memory_order_relaxed);
+    gainReductionDb.store(std::max(maxGr, prevGr * 0.85), std::memory_order_relaxed);
+}
+
+}} // namespace HitHand::DSP

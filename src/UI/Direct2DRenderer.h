@@ -13,9 +13,10 @@ struct ConsoleLayout {
     D2D1_RECT_F topToolbar{};
     D2D1_RECT_F topWaveform{};
     D2D1_RECT_F leftMaster{};
-    D2D1_RECT_F centerPlugins{};
+    D2D1_RECT_F centerConsole{};
     D2D1_RECT_F rightAnalyzers{};
 
+    // Top Editing Toolbar
     D2D1_RECT_F toolSel{};
     D2D1_RECT_F toolSplit{};
     D2D1_RECT_F toolTrim{};
@@ -23,6 +24,7 @@ struct ConsoleLayout {
     D2D1_RECT_F toolFadeOut{};
     D2D1_RECT_F toolUndo{};
 
+    // Left SSL Master Strip
     D2D1_RECT_F btnPlay{};
     D2D1_RECT_F btnStop{};
     D2D1_RECT_F knobEqLow{};
@@ -31,11 +33,14 @@ struct ConsoleLayout {
     D2D1_RECT_F btnEqBypass{};
     D2D1_RECT_F btnMono{};
     D2D1_RECT_F btnDim{};
+    D2D1_RECT_F btnMr4Cal{};
     D2D1_RECT_F faderTrack{};
 
-    D2D1_RECT_F vstTabButtons[3]{};
-    D2D1_RECT_F vstActiveBypass{};
-    D2D1_RECT_F pluginViewArea{};
+    // Center 4 Analog Modules + 16 Knobs + Side Routing Toggles
+    D2D1_RECT_F modPanels[4]{};
+    D2D1_RECT_F modBypassBtns[4]{};
+    D2D1_RECT_F rackKnobs[16]{};
+    D2D1_RECT_F routeToggles[3]{}; // 0: M/S<->EQ, 1: COMP<->MANLEY, 2: LINK<->M/S LIM
 };
 
 class Direct2DRenderer {
@@ -48,7 +53,7 @@ public:
     void resize(UINT width, UINT height);
 
     ConsoleLayout computeLayout(float width, float height) const;
-    void render(const Master::AudioEngine& engine, int activeSlot, int activeTool);
+    void render(const Master::AudioEngine& engine, int activeTool);
 
 private:
     bool createDeviceResources();
@@ -57,7 +62,7 @@ private:
     void drawText(const std::wstring& text, const D2D1_RECT_F& rect, ID2D1SolidColorBrush* brush, bool center = true, bool smallFont = false);
     void drawRoundedPanel(const D2D1_RECT_F& r, float radius, ID2D1SolidColorBrush* fill, ID2D1SolidColorBrush* border, float strokeW = 1.0f);
     void drawTactileButton(const D2D1_RECT_F& r, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
-    void drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& label, double valueDb, double minDb, double maxDb, bool bypassed, ID2D1SolidColorBrush* ledBrush, ID2D1SolidColorBrush* glowBrush);
+    void drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& label, const std::wstring& valStr, double norm, bool bipolar, bool bypassed, ID2D1SolidColorBrush* ledBrush, ID2D1SolidColorBrush* glowBrush);
 
     HWND targetHwnd = nullptr;
     ID2D1Factory* factory = nullptr;
@@ -78,6 +83,8 @@ private:
     ID2D1SolidColorBrush* brVioletGlow = nullptr;
     ID2D1SolidColorBrush* brSkyLed = nullptr;
     ID2D1SolidColorBrush* brSkyGlow = nullptr;
+    ID2D1SolidColorBrush* brGoldLed = nullptr;
+    ID2D1SolidColorBrush* brGoldGlow = nullptr;
     ID2D1SolidColorBrush* brDustyRose = nullptr;
     ID2D1SolidColorBrush* brSwampBg = nullptr;
     ID2D1SolidColorBrush* brMatrixGreen = nullptr;
@@ -86,7 +93,6 @@ private:
     ID2D1SolidColorBrush* brAcidGlow = nullptr;
     ID2D1SolidColorBrush* brHotScarlet = nullptr;
     ID2D1SolidColorBrush* brHotScarletGlow = nullptr;
-    ID2D1SolidColorBrush* brSignalRed = nullptr;
     ID2D1SolidColorBrush* brAluminumLight = nullptr;
     ID2D1SolidColorBrush* brAluminumMid = nullptr;
     ID2D1SolidColorBrush* brDarkSlot = nullptr;
@@ -95,6 +101,8 @@ private:
     std::vector<float> cachedMax;
     size_t cachedFrames = 0;
     std::array<float, 28> peakHoldBars{};
+    uint32_t animTick = 0;
 };
 
 }} // namespace HitHand::UI
+
