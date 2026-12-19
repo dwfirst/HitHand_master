@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_definitions(-D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE -DNOMINMAX -D_USE_MATH_DEFINES)
 add_executable(HitHand_Master WIN32
     main.cpp
+    resources.rc
     src/ASIO/ASIOHost.cpp
     src/AudioEngine/AudioEngine.cpp
     src/AudioEngine/MasterBus.cpp

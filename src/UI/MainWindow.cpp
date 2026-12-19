@@ -49,7 +49,7 @@ bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = &MainWindow::staticWndProc;
     wc.hInstance = hInstance;
-    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(101)); wc.hIconSm = LoadIconW(hInstance, MAKEINTRESOURCEW(101));
     wc.lpszClassName = L"HitHandMasterConsoleClass";
     RegisterClassExW(&wc);
 
