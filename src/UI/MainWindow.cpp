@@ -49,8 +49,8 @@ bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = &MainWindow::staticWndProc;
     wc.hInstance = hInstance;
-    wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(101)); wc.hIconSm = LoadIconW(hInstance, MAKEINTRESOURCEW(101));
-    wc.lpszClassName = L"HitHandMasterConsoleClass";
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW); HICON hIco = LoadIconW(hInstance, MAKEINTRESOURCEW(101)); if (!hIco) hIco = LoadIconW(nullptr, IDI_APPLICATION); wc.hIcon = hIco; wc.hIconSm = hIco;
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1); wc.lpszClassName = L"HitHandMasterConsoleClass";
     RegisterClassExW(&wc);
 
     hwnd = CreateWindowExW(
@@ -61,10 +61,10 @@ bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int
         CW_USEDEFAULT, CW_USEDEFAULT, 1180, 680,
         nullptr, nullptr, hInstance, this
     );
-    if (!hwnd) return false;
+    if (!hwnd) { MessageBoxW(nullptr, L"CreateWindowExW failed", L"HitHand Master", MB_ICONERROR); return false; }
 
     buildMainMenu();
-    if (!renderer.init(hwnd)) return false;
+    if (!renderer.init(hwnd)) { MessageBoxW(nullptr, L"Direct2D renderer init failed", L"HitHand Master", MB_ICONERROR); return false; }
 
     SetTimer(hwnd, 1, 16, nullptr);
     ShowWindow(hwnd, nCmdShow);
@@ -119,7 +119,7 @@ LRESULT CALLBACK MainWindow::staticWndProc(HWND hwnd, UINT msg, WPARAM wParam, L
     if (msg == WM_NCCREATE) {
         auto cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
         self = static_cast<MainWindow*>(cs->lpCreateParams);
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self)); return DefWindowProcW(hwnd, msg, wParam, lParam);
     } else {
         self = reinterpret_cast<MainWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     }
@@ -352,3 +352,5 @@ void MainWindow::openVstDialog(size_t slotIndex) {
 }
 
 }} // namespace HitHand::UI
+
+
