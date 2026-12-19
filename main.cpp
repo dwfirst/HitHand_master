@@ -1,6 +1,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "UI/MainWindow.h"
 #include <windows.h>
+#include <cstdio>
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -25,3 +26,5 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
     CoUninitialize();
     return exitCode;
 }
+
+

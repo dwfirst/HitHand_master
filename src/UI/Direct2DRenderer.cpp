@@ -6,6 +6,14 @@
 namespace HitHand { namespace UI {
 
 namespace {
+std::wstring toWideSafe(const std::string& s) {
+    if (s.empty()) return {};
+    int len = MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, nullptr, 0);
+    if (len <= 1) return L"Audio Out";
+    std::wstring w(len - 1, L'\0');
+    MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, w.data(), len);
+    return w;
+}
 D2D1_COLOR_F hexColor(uint32_t rgb, float alpha = 1.0f) {
     return D2D1::ColorF(
         ((rgb >> 16) & 0xFF) / 255.0f,
@@ -191,7 +199,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     D2D1_RECT_F wfHeader = D2D1::RectF(wfLeft, 3.0f, wfRight, 22.0f);
     std::string fname = engine.getLoadedFileName();
     std::wstring wname(fname.begin(), fname.end());
-    drawText(L"TRACK // " + wname + L"  [" + std::wstring(engine.getDeviceName().begin(), engine.getDeviceName().end()) + L"]", wfHeader, brCosmicSage, false, true);
+    drawText(L"TRACK // " + wname + L"  [" + toWideSafe(engine.getDeviceName()) + L"]", wfHeader, brCosmicSage, false, true);
     rt->DrawLine(D2D1::Point2F(wfLeft, wfMidY), D2D1::Point2F(wfRight, wfMidY), brMatrixDark, 1.0f);
 
     size_t wfBins = static_cast<size_t>(std::max(10.0f, wfRight - wfLeft));
@@ -349,5 +357,6 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
 }
 
 }} // namespace HitHand::UI
+
 
 
