@@ -141,7 +141,9 @@ MasteringRack::MasteringRack() {
     params[kTubeDrive].store(0.0);
     params[kTapeSat].store(0.0);
     params[kLimThreshDb].store(1.0);       // 0.0 dB ceiling
-    params[kOutTrimDb].store(0.5);         // 0.0 dB
+    params[kOutTrimDb].store(0.5);
+    params[kNotchLoHz].store(0.0);
+    params[kNotchHiHz].store(0.0);
     for (auto& b : modBypass) b.store(false);
     setSampleRate(48000.0);
 }
@@ -162,7 +164,7 @@ void MasteringRack::reset() {
     apfL.reset(); apfR.reset();
     eqSubL.reset(); eqSubR.reset(); eqDipL.reset(); eqDipR.reset();
     eqBodyL.reset(); eqBodyR.reset(); eqPresL.reset(); eqPresR.reset();
-    eqAirL.reset(); eqAirR.reset();
+    eqAirL.reset(); eqAirR.reset(); notchLoL.reset(); notchLoR.reset(); notchHiL.reset(); notchHiR.reset();
     xoverLowL.reset(); xoverLowR.reset(); xoverHighL.reset(); xoverHighR.reset();
     envLow = envMid = envHigh = 0.0;
     limEnvL = limEnvR = 1.0;
@@ -198,7 +200,9 @@ double MasteringRack::getParamPlain(int id) const {
         case kTubeDrive:
         case kTapeSat:     return n * 100.0;                // 0 .. 100%
         case kLimThreshDb: return -12.0 + n * 12.0;         // -12.0 .. 0.0 dB
-        case kOutTrimDb:   return -6.0 + n * 12.0;          // -6.0 .. +6.0 dB
+        case kOutTrimDb:   return -6.0 + n * 12.0;
+        case kNotchLoHz:   return (n <= 0.01) ? 0.0 : (38.0 * std::pow(650.0 / 38.0, (n - 0.01) / 0.99));
+        case kNotchHiHz:   return (n <= 0.01) ? 0.0 : (650.0 * std::pow(12000.0 / 650.0, (n - 0.01) / 0.99));
         default:           return n;
     }
 }
@@ -260,6 +264,24 @@ void MasteringRack::updateCoefficients() {
         calcHighShelf(sampleRate, 10500.0, airDb, 0.82, eqAirL);
         calcHighShelf(sampleRate, 10500.0, airDb, 0.82, eqAirR);
     }
+
+    double nLo = getParamPlain(kNotchLoHz);
+    if (std::abs(nLo - lastNotchLo) > 0.2) {
+        lastNotchLo = nLo;
+        if (nLo > 20.0) {
+            calcPeak(sampleRate, nLo, -12.5, 5.5, notchLoL);
+            calcPeak(sampleRate, nLo, -12.5, 5.5, notchLoR);
+        }
+    }
+
+    double nHi = getParamPlain(kNotchHiHz);
+    if (std::abs(nHi - lastNotchHi) > 1.0) {
+        lastNotchHi = nHi;
+        if (nHi > 100.0) {
+            calcPeak(sampleRate, nHi, -12.5, 5.5, notchHiL);
+            calcPeak(sampleRate, nHi, -12.5, 5.5, notchHiR);
+        }
+    }
 }
 
 void MasteringRack::processMsMatrix(double& l, double& r) {
@@ -289,6 +311,8 @@ void MasteringRack::processTubeTechEq(double& l, double& r) {
     if (isModuleBypassed(1)) return;
     l = eqAirL.process(eqPresL.process(eqBodyL.process(eqDipL.process(eqSubL.process(l)))));
     r = eqAirR.process(eqPresR.process(eqBodyR.process(eqDipR.process(eqSubR.process(r)))));
+    if (lastNotchLo > 20.0) { l = notchLoL.process(l); r = notchLoR.process(r); }
+    if (lastNotchHi > 100.0) { l = notchHiL.process(l); r = notchHiR.process(r); }
 }
 
 void MasteringRack::processOptoMulticomp(double& l, double& r) {
@@ -470,6 +494,7 @@ void calcAllPassTarget(double sr, double phaseDeg, T& bq) {
     }
 }
 } // namespace HitHand::DSP
+
 
 
 

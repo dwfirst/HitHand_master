@@ -40,7 +40,7 @@ struct ConsoleLayout {
     D2D1_RECT_F routeToggles[3]{};
     D2D1_RECT_F modPanels[4]{};
     D2D1_RECT_F modBypassBtns[4]{};
-    D2D1_RECT_F rackKnobs[16]{};
+    D2D1_RECT_F rackKnobs[18]{};
 
     // Reason-style Sequential Patchbay (Right side of Center Console)
     D2D1_RECT_F patchBayRect{};
@@ -117,8 +117,12 @@ private:
     uint32_t cachedRevision = 0;
     std::array<float, 36> peakHoldBars{};
     std::array<int, 36> peakHoldTimers{};
+    std::array<double, 4> zonePeakFreq{};
+    std::array<double, 4> zonePeakDb{ -60.0, -60.0, -60.0, -60.0 };
+    std::array<int, 4> zoneHoldTimers{};
 };
 
 }} // namespace HitHand::UI
+
 
 

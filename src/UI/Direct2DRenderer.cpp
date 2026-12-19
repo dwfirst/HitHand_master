@@ -637,17 +637,19 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         L"3 // 3-BAND OPTO MULTICOMP",
         L"4 // IRON-TUBE SAT & TRUE-PEAK LIMITER"
     };
-    const wchar_t* knobNames[16] = {
+    const wchar_t* knobNames[18] = {
         L"M/S WIDTH", L"SIDE HPF", L"PHASE ROT", L"M/S BAL",
         L"SUB 65Hz",  L"BODY 300", L"PRES 3.8k", L"AIR 10.5k",
         L"LOW COMP",  L"MID COMP", L"HI COMP",   L"MIX",
-        L"TUBE DRV",  L"IRON SAT", L"CEILING",   L"OUT TRIM"
+        L"TUBE DRV",  L"IRON SAT", L"CEILING",   L"OUT TRIM",
+        L"NOTCH LO",  L"NOTCH HI"
     };
-    const bool knobBipolar[16] = {
+    const bool knobBipolar[18] = {
         true, false, true, true,
         true, true,  true, true,
         false, false, false, false,
-        false, false, false, true
+        false, false, false, true,
+        false, false
     };
     ID2D1SolidColorBrush* modLed[4]  = { brSkyLed,  brVioletLed,  brGoldLed,  brNeonPulsar };
     ID2D1SolidColorBrush* modGlow[4] = { brSkyGlow, brVioletGlow, brGoldGlow, brNeonPulsarGlow };
@@ -661,20 +663,30 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
                  byp ? brCosmicSage : brDustyRose, false, true);
         drawTactileButton(L.modBypassBtns[m], byp ? L"BYP" : L"ON", !byp, modLed[m], modGlow[m]);
 
-        for (int k = 0; k < 4; ++k) {
-            int pid = m * 4 + k;
+        int cols = (m == 1) ? 6 : 4;
+        for (int k = 0; k < cols; ++k) {
+            int pid = (m == 0) ? k : ((m == 1) ? (4 + k) : ((m == 2) ? (10 + k) : (14 + k)));
+            if (m == 1 && k >= 4) pid = 16 + (k - 4);
+            if (m == 3) pid = 12 + k;
             double plain = rack.getParamPlain(pid);
             double norm = rack.getParamNormalized(pid);
             wchar_t vStr[32];
             if (pid == DSP::kMsWidth) swprintf_s(vStr, L"%.0f%%", plain);
             else if (pid == DSP::kSideHpfHz) swprintf_s(vStr, L"%.0fHz", plain);
             else if (pid == DSP::kPhaseDeg) swprintf_s(vStr, L"%+.0f\x00B0", plain);
+            else if (pid == DSP::kNotchLoHz || pid == DSP::kNotchHiHz) {
+                if (plain <= 20.0) swprintf_s(vStr, L"OFF");
+                else if (plain >= 1000.0) swprintf_s(vStr, L"%.1fk", plain / 1000.0);
+                else swprintf_s(vStr, L"%.0fHz", plain);
+            }
             else if (pid >= DSP::kCompLow && pid <= DSP::kTapeSat) swprintf_s(vStr, L"%.0f%%", plain);
             else swprintf_s(vStr, L"%+.1fdB", plain);
 
             drawRotaryKnob(L.rackKnobs[pid], knobNames[pid], vStr, norm, knobBipolar[pid], byp, modLed[m], modGlow[m]);
             if (m == 1) {
-                double eqFreqs[4] = { 65.0, 300.0, 3800.0, 10500.0 };
+                double nLoHz = rack.getParamPlain(DSP::kNotchLoHz);
+                double nHiHz = rack.getParamPlain(DSP::kNotchHiHz);
+                double eqFreqs[6] = { 65.0, 300.0, 3800.0, 10500.0, nLoHz > 20.0 ? nLoHz : 120.0, nHiHz > 100.0 ? nHiHz : 2500.0 };
                 drawSoloBadge(L.rackKnobs[pid], eqFreqs[k]);
             }
 
@@ -833,6 +845,44 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         }
     }
 
+    for (int z = 0; z < 4; ++z) {
+        int c0 = z * 9;
+        int c1 = c0 + 8;
+        float bestLvl = -1.0f;
+        int bestCol = c0;
+        for (int c = c0; c <= c1; ++c) {
+            if (peakHoldBars[c] > bestLvl) {
+                bestLvl = peakHoldBars[c];
+                bestCol = c;
+            }
+        }
+        double tMid = (static_cast<double>(bestCol) + 0.5) / sCols;
+        double fBest = fMin * std::pow(fMax / fMin, tMid);
+        double dbBest = -60.0 + bestLvl * 56.0;
+        if (dbBest >= zonePeakDb[z] - 0.5 || zoneHoldTimers[z] <= 0) {
+            zonePeakFreq[z] = fBest;
+            zonePeakDb[z] = dbBest;
+            zoneHoldTimers[z] = 35;
+        } else {
+            --zoneHoldTimers[z];
+        }
+    }
+
+    for (int z = 1; z < 4; ++z) {
+        float divX = specWin.left + 3.0f + (z * 9) * (cellW + 1.0f) - 0.5f;
+        rt->DrawLine(D2D1::Point2F(divX, specWin.top + 2.0f), D2D1::Point2F(divX, specWin.bottom - 13.0f), brPurpleNebula, 0.7f);
+    }
+    rt->FillRectangle(D2D1::RectF(specWin.left + 1.0f, specWin.bottom - 13.0f, specWin.right - 1.0f, specWin.bottom - 1.0f), brShadowDeep);
+    float zW = (specWin.right - specWin.left - 4.0f) / 4.0f;
+    for (int z = 0; z < 4; ++z) {
+        wchar_t zStr[24];
+        if (zonePeakDb[z] <= -55.0) swprintf_s(zStr, L"--");
+        else if (zonePeakFreq[z] >= 1000.0) swprintf_s(zStr, L"%.1fk", zonePeakFreq[z] / 1000.0);
+        else swprintf_s(zStr, L"%.0f", zonePeakFreq[z]);
+        D2D1_RECT_F zr = D2D1::RectF(specWin.left + 2.0f + z * zW, specWin.bottom - 13.5f, specWin.left + 2.0f + (z + 1) * zW, specWin.bottom - 0.5f);
+        drawText(zStr, zr, zonePeakDb[z] > -4.0 ? brHotScarlet : brGoldLed, true, true);
+    }
+
     float xyCx = 0.5f * (xyWin.left + xyWin.right);
     float xyCy = 0.5f * (xyWin.top + xyWin.bottom);
     float xyRx = (xyWin.right - xyWin.left) * 0.44f;
@@ -928,6 +978,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
