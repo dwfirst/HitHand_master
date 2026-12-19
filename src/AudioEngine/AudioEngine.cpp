@@ -213,19 +213,19 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
     }
 }
 
-}} // namespace HitHand::Master
 
 
 
 
 
-void Master::AudioEngine::setSelection(size_t startFrame, size_t endFrame) {
+
+void AudioEngine::setSelection(size_t startFrame, size_t endFrame) {
     if (startFrame > endFrame) std::swap(startFrame, endFrame);
     selStart.store(startFrame, std::memory_order_release);
     selEnd.store(endFrame, std::memory_order_release);
 }
 
-void Master::AudioEngine::trimToSelection() {
+void AudioEngine::trimToSelection() {
     std::lock_guard<std::mutex> lock(trackMutex);
     size_t total = trackBuffer.frames();
     size_t s = std::min(selStart.load(std::memory_order_acquire), total);
@@ -246,7 +246,7 @@ void Master::AudioEngine::trimToSelection() {
     selEnd.store(0, std::memory_order_release);
 }
 
-void Master::AudioEngine::splitAtPlayhead() {
+void AudioEngine::splitAtPlayhead() {
     std::lock_guard<std::mutex> lock(trackMutex);
     size_t total = trackBuffer.frames();
     size_t pos = std::min(playhead.load(std::memory_order_acquire), total);
@@ -256,7 +256,7 @@ void Master::AudioEngine::splitAtPlayhead() {
     selEnd.store(total, std::memory_order_release);
 }
 
-void Master::AudioEngine::applyFadeIn() {
+void AudioEngine::applyFadeIn() {
     std::lock_guard<std::mutex> lock(trackMutex);
     size_t total = trackBuffer.frames();
     if (total < 16) return;
@@ -276,7 +276,7 @@ void Master::AudioEngine::applyFadeIn() {
     }
 }
 
-void Master::AudioEngine::applyFadeOut() {
+void AudioEngine::applyFadeOut() {
     std::lock_guard<std::mutex> lock(trackMutex);
     size_t total = trackBuffer.frames();
     if (total < 16) return;
@@ -296,7 +296,7 @@ void Master::AudioEngine::applyFadeOut() {
     }
 }
 
-void Master::AudioEngine::undoEdit() {
+void AudioEngine::undoEdit() {
     std::lock_guard<std::mutex> lock(trackMutex);
     if (undoBuffer.frames() == 0) return;
     std::swap(trackBuffer, undoBuffer);
@@ -304,3 +304,6 @@ void Master::AudioEngine::undoEdit() {
     selStart.store(0, std::memory_order_release);
     selEnd.store(0, std::memory_order_release);
 }
+
+}} // namespace HitHand::Master
+
