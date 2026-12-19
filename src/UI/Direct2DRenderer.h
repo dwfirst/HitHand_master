@@ -53,7 +53,7 @@ public:
     void resize(UINT width, UINT height);
 
     ConsoleLayout computeLayout(float width, float height) const;
-    void render(const Master::AudioEngine& engine, int activeTool);
+    void render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm);
 
 private:
     bool createDeviceResources();
@@ -62,7 +62,7 @@ private:
     void drawText(const std::wstring& text, const D2D1_RECT_F& rect, ID2D1SolidColorBrush* brush, bool center = true, bool smallFont = false);
     void drawRoundedPanel(const D2D1_RECT_F& r, float radius, ID2D1SolidColorBrush* fill, ID2D1SolidColorBrush* border, float strokeW = 1.0f);
     void drawTactileButton(const D2D1_RECT_F& r, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
-    void drawToolIconButton(const D2D1_RECT_F& r, int toolId, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
+    void drawToolIconButton(const D2D1_RECT_F& r, int toolId, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
     void drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& label, const std::wstring& valStr, double norm, bool bipolar, bool bypassed, ID2D1SolidColorBrush* ledBrush, ID2D1SolidColorBrush* glowBrush);
     void drawLedPath(const std::vector<D2D_POINT_2F>& pts, ID2D1SolidColorBrush* onBrush, ID2D1SolidColorBrush* glowBrush, bool reverseFlow);
 
@@ -107,10 +107,11 @@ private:
     std::vector<float> cachedMin;
     std::vector<float> cachedMax;
     size_t cachedFrames = 0;
-    uint64_t cachedWaveHash = 0;
+    uint32_t cachedRevision = 0;
     std::array<float, 36> peakHoldBars{};
     uint32_t animTick = 0;
 };
 
 }} // namespace HitHand::UI
+
 

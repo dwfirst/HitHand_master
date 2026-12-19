@@ -62,6 +62,7 @@ void AudioEngine::pause() {
 void AudioEngine::stop() {
     playing.store(false, std::memory_order_release);
     playhead.store(0, std::memory_order_release);
+    waveRevision.fetch_add(1, std::memory_order_release);
 }
 
 void AudioEngine::togglePlay() {
@@ -73,6 +74,7 @@ void AudioEngine::loadTestSignal() {
     std::lock_guard<std::mutex> lock(trackMutex);
     bufferMgr.generateTestTone(trackBuffer, 110.0, 12.0, sampleRate);
     playhead.store(0, std::memory_order_release);
+    waveRevision.fetch_add(1, std::memory_order_release);
     loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
 }
 
@@ -85,6 +87,7 @@ bool AudioEngine::loadFile(const std::string& path) {
         trackBuffer = std::move(loaded);
         sampleRate = newSr;
         playhead.store(0, std::memory_order_release);
+    waveRevision.fetch_add(1, std::memory_order_release);
         loadedFileName = std::filesystem::u8path(path).filename().u8string();
     }
     MasterBus::Config busCfg{};
@@ -137,6 +140,7 @@ void AudioEngine::setPlayhead(size_t frame) {
     size_t total = getTotalFrames();
     if (total == 0) {
         playhead.store(0, std::memory_order_release);
+    waveRevision.fetch_add(1, std::memory_order_release);
         return;
     }
     playhead.store(std::min(frame, total - 1), std::memory_order_release);
@@ -248,6 +252,7 @@ void AudioEngine::trimToSelection() {
     }
     trackBuffer = std::move(trimmed);
     playhead.store(0, std::memory_order_release);
+    waveRevision.fetch_add(1, std::memory_order_release);
     selStart.store(0, std::memory_order_release);
     selEnd.store(0, std::memory_order_release);
     splitFrame.store(0, std::memory_order_release);
@@ -283,6 +288,7 @@ void AudioEngine::applyFadeIn() {
         trackBuffer.left[s + i] *= g;
         trackBuffer.right[s + i] *= g;
     }
+    waveRevision.fetch_add(1, std::memory_order_release);
 }
 
 void AudioEngine::applyFadeOut() {
@@ -305,6 +311,7 @@ void AudioEngine::applyFadeOut() {
         trackBuffer.left[s + i] *= g;
         trackBuffer.right[s + i] *= g;
     }
+    waveRevision.fetch_add(1, std::memory_order_release);
 }
 
 void AudioEngine::undoEdit() {
@@ -313,12 +320,14 @@ void AudioEngine::undoEdit() {
     trackBuffer = std::move(undoStack.back());
     undoStack.pop_back();
     playhead.store(0, std::memory_order_release);
+    waveRevision.fetch_add(1, std::memory_order_release);
     selStart.store(0, std::memory_order_release);
     selEnd.store(0, std::memory_order_release);
     splitFrame.store(0, std::memory_order_release);
 }
 
 }} // namespace HitHand::Master
+
 
 
 

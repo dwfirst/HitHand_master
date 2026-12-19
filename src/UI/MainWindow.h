@@ -40,6 +40,8 @@ private:
     double knobDragStartVal = 0.0;
     size_t selAnchorFrame = 0;
     int activeEditTool = 0;
+    float hoverWaveNorm = -1.0f;
 };
 
 }} // namespace HitHand::UI
+

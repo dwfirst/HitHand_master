@@ -155,15 +155,16 @@ void Direct2DRenderer::drawTactileButton(const D2D1_RECT_F& r, const std::wstrin
     drawText(label, r, active ? accentBrush : brAluminumLight, true, true);
 }
 
-void Direct2DRenderer::drawToolIconButton(const D2D1_RECT_F& r, int toolId, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush) {
+void Direct2DRenderer::drawToolIconButton(const D2D1_RECT_F& r, int toolId, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush) {
     drawRoundedPanel(D2D1::RectF(r.left + 1.0f, r.top + 2.5f, r.right + 1.0f, r.bottom + 2.5f), 5.0f, brShadowDeep, nullptr);
     drawRoundedPanel(r, 5.0f, active ? glowBrush : brAluminumDark, active ? accentBrush : brAluminumMid, active ? 1.4f : 0.9f);
     drawRoundedPanel(D2D1::RectF(r.left + 1.2f, r.top + 1.2f, r.right - 1.2f, r.bottom - 1.2f), 4.0f, active ? glowBrush : brPanelTop, nullptr);
     rt->DrawLine(D2D1::Point2F(r.left + 4.0f, r.top + 1.0f), D2D1::Point2F(r.right - 4.0f, r.top + 1.0f), active ? accentBrush : brAluminumLight, 0.8f);
 
     ID2D1SolidColorBrush* ink = active ? accentBrush : brAluminumLight;
-    float cx = 0.5f * (r.left + r.right);
+    float cx = r.left + 13.0f;
     float cy = 0.5f * (r.top + r.bottom);
+    drawText(label, D2D1::RectF(r.left + 21.0f, r.top, r.right - 3.0f, r.bottom), ink, false, true);
 
     if (toolId == 0) {
         rt->DrawLine(D2D1::Point2F(cx - 4.0f, cy - 6.0f), D2D1::Point2F(cx - 4.0f, cy + 5.0f), ink, 1.5f);
@@ -199,7 +200,7 @@ void Direct2DRenderer::drawToolIconButton(const D2D1_RECT_F& r, int toolId, bool
 
 void Direct2DRenderer::drawLedPath(const std::vector<D2D_POINT_2F>& pts, ID2D1SolidColorBrush* onBrush, ID2D1SolidColorBrush* glowBrush, bool reverseFlow) {
     if (pts.size() < 2) return;
-    int phase = static_cast<int>((animTick / 3) % 4);
+    int phase = static_cast<int>((animTick / 6) % 4);
     int dotIndex = 0;
 
     for (size_t seg = 0; seg + 1 < pts.size(); ++seg) {
@@ -208,7 +209,7 @@ void Direct2DRenderer::drawLedPath(const std::vector<D2D_POINT_2F>& pts, ID2D1So
         float dx = b.x - a.x;
         float dy = b.y - a.y;
         float dist = std::hypot(dx, dy);
-        int steps = std::max(1, static_cast<int>(dist / 6.0f));
+        int steps = std::max(1, static_cast<int>(dist / 4.2f));
         for (int s = 0; s < steps; ++s) {
             float t = static_cast<float>(s) / static_cast<float>(steps);
             float px = a.x + dx * t;
@@ -290,16 +291,15 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.topToolbar = D2D1::RectF(pad, pad, w - pad, pad + toolbarH);
     L.topWaveform = D2D1::RectF(pad, pad + toolbarH + 4.0f, w - pad, topTotal);
 
-    float tx = L.topToolbar.left + 128.0f;
-    float tw = 34.0f;
+    float tx = L.topToolbar.left + 126.0f;
     float th = toolbarH - 4.0f;
     float ty = L.topToolbar.top + 2.0f;
-    L.toolSel     = D2D1::RectF(tx, ty, tx + tw, ty + th); tx += tw + 5.0f;
-    L.toolSplit   = D2D1::RectF(tx, ty, tx + tw, ty + th); tx += tw + 5.0f;
-    L.toolTrim    = D2D1::RectF(tx, ty, tx + tw, ty + th); tx += tw + 5.0f;
-    L.toolFadeIn  = D2D1::RectF(tx, ty, tx + tw, ty + th); tx += tw + 5.0f;
-    L.toolFadeOut = D2D1::RectF(tx, ty, tx + tw, ty + th); tx += tw + 5.0f;
-    L.toolUndo    = D2D1::RectF(tx, ty, tx + tw, ty + th);
+    L.toolSel     = D2D1::RectF(tx, ty, tx + 52.0f, ty + th); tx += 56.0f;
+    L.toolSplit   = D2D1::RectF(tx, ty, tx + 62.0f, ty + th); tx += 66.0f;
+    L.toolTrim    = D2D1::RectF(tx, ty, tx + 58.0f, ty + th); tx += 62.0f;
+    L.toolFadeIn  = D2D1::RectF(tx, ty, tx + 74.0f, ty + th); tx += 78.0f;
+    L.toolFadeOut = D2D1::RectF(tx, ty, tx + 80.0f, ty + th); tx += 84.0f;
+    L.toolUndo    = D2D1::RectF(tx, ty, tx + 58.0f, ty + th);
 
     float bodyTop = topTotal + gap;
     float bodyBottom = std::max(bodyTop + 280.0f, h - pad);
@@ -365,7 +365,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     return L;
 }
 
-void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool) {
+void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm) {
     if (!createDeviceResources()) return;
     ++animTick;
 
@@ -390,12 +390,12 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool)
 
     // Top Editing Toolbar with Vector Icons
     drawText(L"HITHAND MASTER", D2D1::RectF(L.topToolbar.left + 10.0f, L.topToolbar.top, L.topToolbar.left + 124.0f, L.topToolbar.bottom), brDustyRose, false, true);
-    drawToolIconButton(L.toolSel,     0, activeTool == 0, brSkyLed,     brSkyGlow);
-    drawToolIconButton(L.toolSplit,   1, activeTool == 1, brNeonPulsar, brNeonPulsarGlow);
-    drawToolIconButton(L.toolTrim,    2, false,           brAcidNeon,   brAcidGlow);
-    drawToolIconButton(L.toolFadeIn,  3, false,           brVioletLed,  brVioletGlow);
-    drawToolIconButton(L.toolFadeOut, 4, false,           brVioletLed,  brVioletGlow);
-    drawToolIconButton(L.toolUndo,    5, false,           brDustyRose,  brNeonPulsarGlow);
+    drawToolIconButton(L.toolSel,     0, L"SEL",      activeTool == 0, brSkyLed,     brSkyGlow);
+    drawToolIconButton(L.toolSplit,   1, L"SPLIT",    activeTool == 1, brNeonPulsar, brNeonPulsarGlow);
+    drawToolIconButton(L.toolTrim,    2, L"TRIM",     false,           brAcidNeon,   brAcidGlow);
+    drawToolIconButton(L.toolFadeIn,  3, L"FADE IN",  false,           brVioletLed,  brVioletGlow);
+    drawToolIconButton(L.toolFadeOut, 4, L"FADE OUT", false,           brVioletLed,  brVioletGlow);
+    drawToolIconButton(L.toolUndo,    5, L"UNDO",     false,           brDustyRose,  brNeonPulsarGlow);
 
     std::wstring wname = toWideSafe(engine.getLoadedFileName());
     drawText(wname + L"  [" + toWideSafe(engine.getDeviceName()) + L"]",
@@ -412,10 +412,11 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool)
 
     size_t wfBins = static_cast<size_t>(std::max(10.0f, wfRight - wfLeft));
     size_t totalFrames = engine.getTotalFrames();
-    // Refresh waveform peaks every 8 frames so FADE / TRIM / UNDO updates visually right away
-    if (cachedMin.size() != wfBins || cachedFrames != totalFrames || (animTick % 8) == 0) {
+    uint32_t rev = engine.getWaveRevision();
+    if (cachedMin.size() != wfBins || cachedFrames != totalFrames || cachedRevision != rev) {
         engine.copyWaveformPeaks(cachedMin, cachedMax, wfBins);
         cachedFrames = totalFrames;
+        cachedRevision = rev;
     }
 
     size_t s0 = engine.getSelStart();
@@ -453,11 +454,21 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool)
         rt->DrawLine(D2D1::Point2F(spX, wfTop), D2D1::Point2F(spX, wfBottom), brNeonPulsar, 1.6f);
     }
 
+    if (hoverWaveNorm >= 0.0f && hoverWaveNorm <= 1.0f && totalFrames > 0) {
+        float hx = wfLeft + hoverWaveNorm * (wfRight - wfLeft);
+        rt->DrawLine(D2D1::Point2F(hx, wfTop), D2D1::Point2F(hx, wfBottom), (activeTool == 1) ? brNeonPulsar : brSkyLed, 1.2f);
+    }
+
     if (totalFrames > 0) {
         float ratio = static_cast<float>(engine.getPlayhead()) / static_cast<float>(totalFrames);
         float curX = wfLeft + ratio * (wfRight - wfLeft);
         rt->DrawLine(D2D1::Point2F(curX, wfTop), D2D1::Point2F(curX, wfBottom), brAcidNeon, 1.8f);
     }
+
+    const wchar_t* hintText = (activeTool == 1)
+        ? L"MODE: SPLIT (Click wave to cut)  |  TRIM / FADE applies to selection  |  Ctrl+Z: Undo"
+        : L"MODE: SELECT (Click = Seek, Drag = Select Region)  |  TRIM / FADE / Ctrl+Z";
+    drawText(hintText, D2D1::RectF(wfLeft + 4.0f, wfBottom - 16.0f, wfRight - 4.0f, wfBottom), brCosmicSage, false, true);
 
     // Left Console Master Strip
     const auto& bus = engine.getMasterBus();
@@ -597,11 +608,41 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool)
     };
     bool railRev[4] = { r0, r0, r1, r1 };
 
+    float yMod[4] = {
+        0.5f * (L.modPanels[0].top + L.modPanels[0].bottom),
+        0.5f * (L.modPanels[1].top + L.modPanels[1].bottom),
+        0.5f * (L.modPanels[2].top + L.modPanels[2].bottom),
+        0.5f * (L.modPanels[3].top + L.modPanels[3].bottom)
+    };
+
     for (int i = 0; i < 4; ++i) {
         float rx = railStartX + i * 10.0f;
-        float ym = 0.5f * (L.modPanels[i].top + L.modPanels[i].bottom);
-        drawLedPath({ { rx, railTop }, { rx, railBot } }, railBrush[i], railGlow[i], railRev[i]);
-        drawLedPath({ { L.modPanels[i].right + 1.0f, ym }, { rx, ym } }, railBrush[i], railGlow[i], railRev[i]);
+        float ym = yMod[i];
+
+        // Vertical rail broken cleanly around horizontal taps of other channels so every route is crystal clear
+        float curY = railTop;
+        for (int m = 0; m < 4; ++m) {
+            if (m > i) {
+                float gapTop = yMod[m] - 8.5f;
+                float gapBot = yMod[m] + 8.5f;
+                if (gapTop > curY + 4.0f) {
+                    drawLedPath({ { rx, curY }, { rx, gapTop } }, railBrush[i], railGlow[i], railRev[i]);
+                }
+                curY = gapBot;
+            }
+        }
+        if (railBot > curY + 4.0f) {
+            drawLedPath({ { rx, curY }, { rx, railBot } }, railBrush[i], railGlow[i], railRev[i]);
+        }
+
+        // Horizontal tap from vertical rail into module i
+        drawLedPath({ { L.modPanels[i].right + 5.0f, ym }, { rx, ym } }, railBrush[i], railGlow[i], railRev[i]);
+
+        // 2x Larger Input LED Port right on the edge of Module i in the exact color of its rail
+        float portX = L.modPanels[i].right - 1.0f;
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(portX, ym), 6.2f, 6.2f), railGlow[i]);
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(portX, ym), 3.6f, 3.6f), railBrush[i]);
+        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(portX, ym), 3.8f, 3.8f), brAluminumLight, 0.8f);
     }
 
     // Right Retro Color Pixel Display: Unified Square-Pixel Grid across Spec, X-Y, Corr & 4 Level Meters
@@ -744,3 +785,5 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool)
 }
 
 }} // namespace HitHand::UI
+
+

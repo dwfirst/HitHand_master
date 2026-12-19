@@ -179,7 +179,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_PAINT: {
             PAINTSTRUCT ps{};
             BeginPaint(hwnd, &ps);
-            if (engine) renderer.render(*engine, activeEditTool);
+            if (engine) renderer.render(*engine, activeEditTool, hoverWaveNorm);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -418,6 +418,13 @@ void MainWindow::handleMouseMove(int x, int y) {
         return;
     }
 
+    if (ptInRectF(static_cast<float>(x), static_cast<float>(y), L.topWaveform)) {
+        float wfLeft = L.topWaveform.left + 10.0f;
+        float wfRight = L.topWaveform.right - 10.0f;
+        hoverWaveNorm = std::clamp((static_cast<float>(x) - wfLeft) / std::max(1.0f, wfRight - wfLeft), 0.0f, 1.0f);
+    } else {
+        hoverWaveNorm = -1.0f;
+    }
     if (draggingFader) {
         updateFaderFromY(static_cast<float>(y));
     } else if (scrubbingWave) {
@@ -497,4 +504,5 @@ void MainWindow::saveWavDialog() {
 }
 
 }} // namespace HitHand::UI
+
 
