@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 
 namespace HitHand { namespace Core {
@@ -39,12 +40,12 @@ void BufferManager::generateTestTone(AudioBuffer& buffer, double freqHz, double 
 }
 
 bool BufferManager::loadWAV(const std::string& path, AudioBuffer& outBuffer) {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
     if (!file.is_open()) return false;
 
     char riff[4];
     file.read(riff, 4);
-    if (std::strncmp(riff, "RIFF", 4) != 0) return false;
+    if ((std::strncmp(riff, "RIFF", 4) != 0 && std::strncmp(riff, "RF64", 4) != 0)) return false;
 
     file.seekg(8, std::ios::beg);
     char wave[4];
@@ -122,7 +123,7 @@ bool BufferManager::loadWAV(const std::string& path, AudioBuffer& outBuffer) {
 }
 
 bool BufferManager::saveWAV24(const std::string& path, const AudioBuffer& buffer, bool applyTpdfDither) {
-    std::ofstream file(path, std::ios::binary);
+    std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
     if (!file.is_open()) return false;
 
     uint32_t numChannels = 2;
@@ -169,3 +170,4 @@ bool BufferManager::saveWAV24(const std::string& path, const AudioBuffer& buffer
 }
 
 }} // namespace HitHand::Core
+
