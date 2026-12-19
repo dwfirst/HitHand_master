@@ -1,0 +1,28 @@
+HitHand_Master/
+├── CMakeLists.txt
+├── src/
+│   ├── AudioEngine/
+│   │   ├── AudioEngine.h
+│   │   ├── AudioEngine.cpp
+│   │   └── MasterBus.h
+│   ├── ASIO/
+│   │   ├── ASIOHost.h
+│   │   └── ASIOHost.cpp
+│   ├── VST3/
+│   │   ├── VST3Host.h
+│   │   └── VST3Host.cpp
+│   ├── DSP/
+│   │   ├── EQ3Band.h
+│   │   ├── EQ3Band.cpp
+│   │   ├── Fader.h
+│   │   └── Fader.cpp
+│   ├── Core/
+│   │   ├── BufferManager.h
+│   │   └── BufferManager.cpp
+│   └── UI/
+│       ├── MainWindow.h
+│       └── MainWindow.cpp
+├── include/
+│   └── HitHand_Master.h
+└── assets/
+    └── (плагины VST3)
