@@ -110,7 +110,19 @@ public:
     uint32_t __stdcall release() override { return 1; }
 };
 
+class MinimalComponentHandler : public FUnknown {
+public:
+    tresult __stdcall queryInterface(const TUID, void** obj) override { if (obj) *obj = nullptr; return -1; }
+    uint32_t __stdcall addRef() override { return 1; }
+    uint32_t __stdcall release() override { return 1; }
+    virtual tresult __stdcall beginEdit(uint32_t) { return kResultOk; }
+    virtual tresult __stdcall performEdit(uint32_t, double) { return kResultOk; }
+    virtual tresult __stdcall endEdit(uint32_t) { return kResultOk; }
+    virtual tresult __stdcall restartComponent(int32_t) { return kResultOk; }
+};
+
 static MinimalHostApp g_hostApp;
+static MinimalComponentHandler g_compHandler;
 
 } // namespace
 
@@ -219,7 +231,7 @@ bool VST3Host::loadPlugin(size_t slotIndex, const std::string& bundlePath, void*
                                 }
                             }
                         }
-                        if (ctrl) {
+                        if (ctrl) { ctrl->setComponentHandler(&g_compHandler);
                             if (FUnknown* rawView = ctrl->createView("editor")) {
                                 rawView->queryInterface(kIPlugViewIID, reinterpret_cast<void**>(&view));
                                 rawView->release();
@@ -316,3 +328,4 @@ void VST3Host::processStereo(double* left, double* right, uint32_t frames) {
 }
 
 }} // namespace HitHand::VST3
+

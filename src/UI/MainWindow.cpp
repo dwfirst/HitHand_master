@@ -93,7 +93,7 @@ bool MainWindow::create(HINSTANCE hInstance, Master::AudioEngine* enginePtr, int
 
     pluginHostHwnd = CreateWindowExW(
         0,
-        L"STATIC",
+        wc.lpszClassName,
         nullptr,
         WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
         0, 0, 100, 100,
@@ -124,7 +124,7 @@ void MainWindow::updatePluginHostBounds() {
 
     if (engine) {
         auto& vst = engine->getMasterBus().getVST3();
-        if (vst.getSlot(activePluginSlot).loaded) {
+        if (vst.getSlot(activePluginSlot).loaded && vst.getSlot(activePluginSlot).hasEditor) {
             ShowWindow(pluginHostHwnd, SW_SHOW);
             vst.resizeSlotEditor(activePluginSlot, pw, ph);
         } else {
@@ -139,7 +139,7 @@ void MainWindow::switchActivePluginSlot(int slotIndex) {
     if (activePluginSlot != slotIndex) {
         vst.detachSlotEditor(activePluginSlot);
         activePluginSlot = slotIndex;
-        if (vst.getSlot(activePluginSlot).loaded) {
+        if (vst.getSlot(activePluginSlot).loaded && vst.getSlot(activePluginSlot).hasEditor) {
             vst.attachSlotEditor(activePluginSlot, pluginHostHwnd);
         }
     }
@@ -539,3 +539,4 @@ void MainWindow::openVstDialog(size_t slotIndex) {
 }
 
 }} // namespace HitHand::UI
+
