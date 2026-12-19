@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(FetchContent)
 FetchContent_Declare(
     vst3_pluginterfaces
-    GIT_REPOSITORY https://github.com
+    GIT_REPOSITORY https://github.comsteinbergmedia/vst3_pluginterfaces.git
     GIT_TAG main
     GIT_SHALLOW TRUE
 )
@@ -48,5 +48,6 @@ target_link_libraries(HitHand_Master PRIVATE
     comdlg32
     shell32
 )
+
 
 
