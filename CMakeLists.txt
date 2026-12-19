@@ -16,4 +16,4 @@ add_executable(HitHand_Master WIN32
     src/VST3/VST3Host.cpp
 )
 target_include_directories(HitHand_Master PRIVATE src)
-target_link_libraries(HitHand_Master PRIVATE d2d1 dwrite winmm ole32 user32 gdi32 comdlg32)
+target_link_libraries(HitHand_Master PRIVATE d2d1 dwrite winmm ole32 user32 gdi32 comdlg32 shell32)

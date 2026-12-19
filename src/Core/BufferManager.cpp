@@ -55,6 +55,7 @@ bool BufferManager::loadWAV(const std::string& path, AudioBuffer& outBuffer) {
     uint16_t numChannels = 2;
     uint32_t sampleRate = 48000;
     uint16_t bitsPerSample = 16;
+    uint16_t subFormatTag = 1;
 
     while (file.good() && !file.eof()) {
         char chunkId[4];
@@ -64,12 +65,18 @@ bool BufferManager::loadWAV(const std::string& path, AudioBuffer& outBuffer) {
         if (!file.good()) break;
 
         if (std::strncmp(chunkId, "fmt ", 4) == 0) {
+            std::streampos fmtStart = file.tellg();
             file.read(reinterpret_cast<char*>(&audioFormat), 2);
             file.read(reinterpret_cast<char*>(&numChannels), 2);
             file.read(reinterpret_cast<char*>(&sampleRate), 4);
             file.seekg(6, std::ios::cur);
             file.read(reinterpret_cast<char*>(&bitsPerSample), 2);
-            if (chunkSize > 16) file.seekg(chunkSize - 16, std::ios::cur);
+            subFormatTag = audioFormat;
+            if (audioFormat == 0xFFFE && chunkSize >= 40) {
+                file.seekg(8, std::ios::cur);
+                file.read(reinterpret_cast<char*>(&subFormatTag), 2);
+            }
+            file.seekg(fmtStart + static_cast<std::streamoff>(chunkSize), std::ios::beg);
         } else if (std::strncmp(chunkId, "data", 4) == 0) {
             uint32_t bytesPerSample = bitsPerSample / 8;
             if (bytesPerSample == 0 || numChannels == 0) return false;
@@ -85,16 +92,21 @@ bool BufferManager::loadWAV(const std::string& path, AudioBuffer& outBuffer) {
                 for (uint16_t c = 0; c < std::min<uint16_t>(numChannels, 2); ++c) {
                     size_t offset = (f * numChannels + c) * bytesPerSample;
                     double sample = 0.0;
-                    if (audioFormat == 1 && bitsPerSample == 16) {
+                    if (subFormatTag == 1 && bitsPerSample == 16) {
                         int16_t v = *reinterpret_cast<const int16_t*>(&raw[offset]);
                         sample = static_cast<double>(v) / 32768.0;
-                    } else if (audioFormat == 1 && bitsPerSample == 24) {
+                    } else if (subFormatTag == 1 && bitsPerSample == 24) {
                         int32_t v = (raw[offset] | (raw[offset + 1] << 8) | (raw[offset + 2] << 16));
                         if (v & 0x800000) v |= ~0xFFFFFF;
                         sample = static_cast<double>(v) / 8388608.0;
-                    } else if (audioFormat == 3 && bitsPerSample == 32) {
+                    } else if (subFormatTag == 1 && bitsPerSample == 32) {
+                        int32_t v = *reinterpret_cast<const int32_t*>(&raw[offset]);
+                        sample = static_cast<double>(v) / 2147483648.0;
+                    } else if (subFormatTag == 3 && bitsPerSample == 32) {
                         float v = *reinterpret_cast<const float*>(&raw[offset]);
                         sample = static_cast<double>(v);
+                    } else if (subFormatTag == 3 && bitsPerSample == 64) {
+                        sample = *reinterpret_cast<const double*>(&raw[offset]);
                     }
                     if (c == 0) outBuffer.left[f] = sample;
                     else outBuffer.right[f] = sample;
@@ -103,7 +115,7 @@ bool BufferManager::loadWAV(const std::string& path, AudioBuffer& outBuffer) {
             }
             return true;
         } else {
-            file.seekg(chunkSize, std::ios::cur);
+            file.seekg(chunkSize + (chunkSize & 1), std::ios::cur);
         }
     }
     return false;

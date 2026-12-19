@@ -14,6 +14,11 @@ struct PluginSlot {
     void* moduleHandle = nullptr;
 };
 
+struct DiscoveredPlugin {
+    std::string name;
+    std::string path;
+};
+
 class VST3Host {
 public:
     static constexpr size_t kNumSlots = 3;
@@ -24,7 +29,11 @@ public:
     void init();
     void shutdown();
 
-    std::vector<std::string> scanStandardPaths() const;
+    void rescanPlugins();
+    void setCustomSearchDir(const std::string& dir);
+    std::string getCustomSearchDir() const { return customDir; }
+    const std::vector<DiscoveredPlugin>& getDiscoveredPlugins() const { return catalog; }
+
     bool loadPlugin(size_t slotIndex, const std::string& bundlePath);
     void unloadPlugin(size_t slotIndex);
 
@@ -37,7 +46,13 @@ public:
     void processStereo(double* left, double* right, uint32_t frames);
 
 private:
+    void loadConfig();
+    void saveConfig() const;
+    std::string getConfigPath() const;
+
     std::array<PluginSlot, kNumSlots> slots{};
+    std::vector<DiscoveredPlugin> catalog;
+    std::string customDir;
     bool globalBypass = false;
 };
 

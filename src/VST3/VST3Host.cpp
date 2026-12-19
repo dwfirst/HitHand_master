@@ -1,6 +1,8 @@
 #include "VST3Host.h"
 #include <windows.h>
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
 
 namespace fs = std::filesystem;
 
@@ -11,10 +13,8 @@ VST3Host::~VST3Host() {
 }
 
 void VST3Host::init() {
-    auto found = scanStandardPaths();
-    for (size_t i = 0; i < kNumSlots && i < found.size(); ++i) {
-        loadPlugin(i, found[i]);
-    }
+    loadConfig();
+    rescanPlugins();
 }
 
 void VST3Host::shutdown() {
@@ -23,19 +23,62 @@ void VST3Host::shutdown() {
     }
 }
 
-std::vector<std::string> VST3Host::scanStandardPaths() const {
-    std::vector<std::string> results;
-    fs::path vstDir = "C:\\Program Files\\Common Files\\VST3";
-    std::error_code ec;
-    if (!fs::exists(vstDir, ec)) return results;
+std::string VST3Host::getConfigPath() const {
+    wchar_t exePath[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    return (fs::path(exePath).parent_path() / "HitHand_vst.cfg").string();
+}
 
-    for (const auto& entry : fs::recursive_directory_iterator(vstDir, fs::directory_options::skip_permission_denied, ec)) {
-        if (entry.path().extension() == ".vst3") {
-            results.push_back(entry.path().string());
-            if (results.size() >= 16) break;
+void VST3Host::loadConfig() {
+    std::ifstream in(getConfigPath());
+    if (in.is_open()) {
+        std::getline(in, customDir);
+    }
+}
+
+void VST3Host::saveConfig() const {
+    std::ofstream out(getConfigPath(), std::ios::trunc);
+    if (out.is_open()) {
+        out << customDir << "\n";
+    }
+}
+
+void VST3Host::setCustomSearchDir(const std::string& dir) {
+    customDir = dir;
+    saveConfig();
+    rescanPlugins();
+}
+
+void VST3Host::rescanPlugins() {
+    catalog.clear();
+    std::vector<fs::path> roots = {
+        "C:\\Program Files\\Common Files\\VST3",
+        "C:\\Program Files (x86)\\Common Files\\VST3"
+    };
+    if (!customDir.empty()) {
+        roots.emplace_back(customDir);
+    }
+
+    std::error_code ec;
+    for (const auto& root : roots) {
+        if (!fs::exists(root, ec)) continue;
+        for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
+             it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (ec) { ec.clear(); continue; }
+            if (it->path().extension() == ".vst3") {
+                DiscoveredPlugin dp;
+                dp.name = it->path().stem().string();
+                dp.path = it->path().string();
+                catalog.push_back(std::move(dp));
+                if (fs::is_directory(it->path(), ec)) {
+                    it.disable_recursion_pending();
+                }
+            }
         }
     }
-    return results;
+    std::sort(catalog.begin(), catalog.end(), [](const auto& a, const auto& b) {
+        return a.name < b.name;
+    });
 }
 
 bool VST3Host::loadPlugin(size_t slotIndex, const std::string& bundlePath) {

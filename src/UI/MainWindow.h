@@ -19,6 +19,7 @@ private:
 
     void buildMainMenu();
     void handleCommand(WORD cmdId);
+    void handleDropFiles(HDROP hDrop);
     void handleMouseDown(int x, int y, bool rightButton);
     void handleMouseMove(int x, int y);
     void handleMouseWheel(int x, int y, short delta);
@@ -26,12 +27,15 @@ private:
     void openWavDialog();
     void saveWavDialog();
     void openVstDialog(size_t slotIndex);
+    void showSlotPopupMenu(size_t slotIndex, int screenX, int screenY);
+    void selectCustomVstFolder();
 
     HWND hwnd = nullptr;
     Master::AudioEngine* engine = nullptr;
     Direct2DRenderer renderer;
     bool draggingFader = false;
     bool scrubbingWave = false;
+    size_t activePopupSlot = 0;
 };
 
 }} // namespace HitHand::UI
