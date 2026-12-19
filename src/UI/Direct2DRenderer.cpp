@@ -376,12 +376,23 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
         float ym = my + modH * 0.5f;
         L.patchModJacks[m] = D2D1::RectF(pMidX - 16.0f, ym - 12.0f, pMidX + 16.0f, ym + 12.0f);
 
-        float kAreaX = cx + 8.0f;
-        float kAreaW = modW - 16.0f;
-        float kw = kAreaW / 4.0f;
-        float headerH = 16.0f; float blockH = (m == 2) ? 56.0f : 49.0f; float ky = my + headerH + std::max(0.0f, ((modH - headerH) - blockH) * 0.5f);
-        for (int k = 0; k < 4; ++k) {
-            L.rackKnobs[m * 4 + k] = D2D1::RectF(kAreaX + k * kw, ky, kAreaX + (k + 1) * kw, my + modH - 2.0f);
+        float kAreaX = cx + 6.0f;
+        float kAreaW = modW - 12.0f;
+        static constexpr int modCols[4] = { 4, 6, 4, 4 };
+        static constexpr int modPids[4][6] = {
+            { 0, 1, 2, 3, -1, -1 },
+            { 4, 5, 6, 7, 16, 17 },
+            { 8, 9, 10, 11, -1, -1 },
+            { 12, 13, 14, 15, -1, -1 }
+        };
+        int cols = modCols[m];
+        float kw = kAreaW / static_cast<float>(cols);
+        float headerH = 16.0f;
+        float blockH = (m == 2) ? 56.0f : 49.0f;
+        float ky = my + headerH + std::max(0.0f, ((modH - headerH) - blockH) * 0.5f);
+        for (int k = 0; k < cols; ++k) {
+            int pid = modPids[m][k];
+            L.rackKnobs[pid] = D2D1::RectF(kAreaX + k * kw, ky, kAreaX + (k + 1) * kw, my + modH - 2.0f);
         }
     }
 
@@ -556,7 +567,8 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     double curSolo = bus.getEqSoloFreq();
     auto drawSoloBadge = [&](const D2D1_RECT_F& kr, double targetHz) {
         bool isSolo = (std::abs(curSolo - targetHz) < 1.0);
-        D2D1_RECT_F sb = D2D1::RectF(kr.right - 13.0f, kr.top + 1.0f, kr.right - 1.0f, kr.top + 12.5f);
+        float kCx = 0.5f * (kr.left + kr.right);
+        D2D1_RECT_F sb = D2D1::RectF(kCx + 15.0f, kr.top + 1.0f, kCx + 27.0f, kr.top + 12.5f);
         drawRoundedPanel(sb, 3.0f, isSolo ? brGoldGlow : brDarkSlot, isSolo ? brGoldLed : brAluminumDark, 0.9f);
         drawText(L"S", sb, isSolo ? brGoldLed : brCosmicSage, true, true);
     };
@@ -983,6 +995,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

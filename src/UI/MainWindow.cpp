@@ -422,7 +422,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     for (int p = 0; p < 18; ++p) {
         double fHz = getEqKnobSoloFreq(-1, p, engine);
         if (!rightButton && fHz > 0.0) {
-            D2D1_RECT_F sBtn = D2D1::RectF(L.rackKnobs[p].right - 14.0f, L.rackKnobs[p].top + 1.0f, L.rackKnobs[p].right - 1.0f, L.rackKnobs[p].top + 13.0f);
+            float kCx = 0.5f * (L.rackKnobs[p].left + L.rackKnobs[p].right); D2D1_RECT_F sBtn = D2D1::RectF(kCx + 14.0f, L.rackKnobs[p].top, kCx + 28.0f, L.rackKnobs[p].top + 14.0f);
             if (ptInRectF(fx, fy, sBtn)) {
                 bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
                 return;
@@ -570,6 +570,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 
