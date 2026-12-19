@@ -556,7 +556,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     double curSolo = bus.getEqSoloFreq();
     auto drawSoloBadge = [&](const D2D1_RECT_F& kr, double targetHz) {
         bool isSolo = (std::abs(curSolo - targetHz) < 1.0);
-        float kCx = 0.5f * (kr.left + kr.right); D2D1_RECT_F sb = D2D1::RectF(std::max(kr.left + 2.0f, kCx - 33.0f), kr.top + 11.0f, std::max(kr.left + 15.0f, kCx - 20.0f), kr.top + 24.0f);
+        D2D1_RECT_F sb = D2D1::RectF(kr.right - 13.0f, kr.top + 1.0f, kr.right - 1.0f, kr.top + 12.5f);
         drawRoundedPanel(sb, 3.0f, isSolo ? brGoldGlow : brDarkSlot, isSolo ? brGoldLed : brAluminumDark, 0.9f);
         drawText(L"S", sb, isSolo ? brGoldLed : brCosmicSage, true, true);
     };
@@ -663,20 +663,35 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
                  byp ? brCosmicSage : brDustyRose, false, true);
         drawTactileButton(L.modBypassBtns[m], byp ? L"BYP" : L"ON", !byp, modLed[m], modGlow[m]);
 
-        for (int k = 0; k < 4; ++k) {
-            int pid = m * 4 + k;
+        static constexpr int modCols[4] = { 4, 6, 4, 4 };
+        static constexpr int modPids[4][6] = {
+            { 0, 1, 2, 3, -1, -1 },
+            { 4, 5, 6, 7, 16, 17 },
+            { 8, 9, 10, 11, -1, -1 },
+            { 12, 13, 14, 15, -1, -1 }
+        };
+        int cols = modCols[m];
+        for (int k = 0; k < cols; ++k) {
+            int pid = modPids[m][k];
             double plain = rack.getParamPlain(pid);
             double norm = rack.getParamNormalized(pid);
             wchar_t vStr[32];
             if (pid == DSP::kMsWidth) swprintf_s(vStr, L"%.0f%%", plain);
             else if (pid == DSP::kSideHpfHz) swprintf_s(vStr, L"%.0fHz", plain);
             else if (pid == DSP::kPhaseDeg) swprintf_s(vStr, L"%+.0f\x00B0", plain);
+            else if (pid == DSP::kNotchLoHz || pid == DSP::kNotchHiHz) {
+                if (plain <= 20.0) swprintf_s(vStr, L"OFF");
+                else if (plain >= 1000.0) swprintf_s(vStr, L"%.1fk", plain / 1000.0);
+                else swprintf_s(vStr, L"%.0fHz", plain);
+            }
             else if (pid >= DSP::kCompLow && pid <= DSP::kTapeSat) swprintf_s(vStr, L"%.0f%%", plain);
             else swprintf_s(vStr, L"%+.1fdB", plain);
 
             drawRotaryKnob(L.rackKnobs[pid], knobNames[pid], vStr, norm, knobBipolar[pid], byp, modLed[m], modGlow[m]);
             if (m == 1) {
-                double eqFreqs[4] = { 65.0, 300.0, 3800.0, 10500.0 };
+                double nLoHz = rack.getParamPlain(DSP::kNotchLoHz);
+                double nHiHz = rack.getParamPlain(DSP::kNotchHiHz);
+                double eqFreqs[6] = { 65.0, 300.0, 3800.0, 10500.0, nLoHz > 20.0 ? nLoHz : 120.0, nHiHz > 100.0 ? nHiHz : 2500.0 };
                 drawSoloBadge(L.rackKnobs[pid], eqFreqs[k]);
             }
 
@@ -968,6 +983,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
