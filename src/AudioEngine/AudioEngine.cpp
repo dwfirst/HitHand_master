@@ -65,13 +65,25 @@ void AudioEngine::loadTestSignal() {
 bool AudioEngine::loadFile(const std::string& path) {
     Core::AudioBuffer loaded;
     if (!bufferMgr.loadWAV(path, loaded)) return false;
+    uint32_t newSr = loaded.sampleRate;
     {
         std::lock_guard<std::mutex> lock(trackMutex);
         trackBuffer = std::move(loaded);
-        sampleRate = trackBuffer.sampleRate;
+        sampleRate = newSr;
         playhead.store(0, std::memory_order_release);
-        loadedFileName = std::filesystem::path(path).filename().string();
+        loadedFileName = std::filesystem::u8path(path).filename().u8string();
     }
+    MasterBus::Config busCfg{};
+    busCfg.sampleRate = static_cast<double>(newSr);
+    busCfg.bufferFrames = bufferFrames;
+    masterBus.getEQ().reset();
+    ASIO::ASIOHost::Config outCfg{};
+    outCfg.sampleRate = newSr;
+    outCfg.bufferFrames = bufferFrames;
+    outCfg.channels = 2;
+    audioOut.init(outCfg);
+    audioOut.setCallback([this](double* l, double* r, uint32_t f) { onAudioCallback(l, r, f); });
+    audioOut.start();
     return true;
 }
 
@@ -187,3 +199,4 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
 }
 
 }} // namespace HitHand::Master
+

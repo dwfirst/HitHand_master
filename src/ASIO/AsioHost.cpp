@@ -20,7 +20,7 @@ bool ASIOHost::init(const Config& cfg) {
     if (waveOutGetNumDevs() > 0 && waveOutGetDevCapsA(WAVE_MAPPER, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
         deviceName = caps.szPname;
     } else {
-        deviceName = "Internal Sync Clock (No Audio Device)";
+        deviceName = "Internal Sync Clock";
     }
     initialized.store(true, std::memory_order_release);
     return true;
@@ -47,6 +47,7 @@ void ASIOHost::stop() {
 }
 
 void ASIOHost::audioThreadLoop() {
+    timeBeginPeriod(1);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 
     const uint32_t frames = config.bufferFrames;
@@ -63,6 +64,7 @@ void ASIOHost::audioThreadLoop() {
         return u() - u();
     };
 
+    HANDLE hEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HWAVEOUT hWaveOut = nullptr;
     bool use24Bit = true;
 
@@ -78,7 +80,7 @@ void ASIOHost::audioThreadLoop() {
     wfx24.dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
     wfx24.SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
 
-    if (waveOutOpen(&hWaveOut, WAVE_MAPPER, &wfx24.Format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
+    if (waveOutOpen(&hWaveOut, WAVE_MAPPER, &wfx24.Format, reinterpret_cast<DWORD_PTR>(hEvent), 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
         use24Bit = false;
         WAVEFORMATEX wfx16{};
         wfx16.wFormatTag = WAVE_FORMAT_PCM;
@@ -87,10 +89,11 @@ void ASIOHost::audioThreadLoop() {
         wfx16.wBitsPerSample = 16;
         wfx16.nBlockAlign = 4;
         wfx16.nAvgBytesPerSec = config.sampleRate * 4;
-        waveOutOpen(&hWaveOut, WAVE_MAPPER, &wfx16, 0, 0, CALLBACK_NULL);
+        waveOutOpen(&hWaveOut, WAVE_MAPPER, &wfx16, reinterpret_cast<DWORD_PTR>(hEvent), 0, CALLBACK_EVENT);
     }
 
     if (!hWaveOut) {
+        if (hEvent) CloseHandle(hEvent);
         auto sleepMs = std::max<uint32_t>(1, (frames * 1000) / std::max<uint32_t>(1, config.sampleRate));
         while (running.load(std::memory_order_acquire)) {
             std::fill(left.begin(), left.end(), 0.0);
@@ -98,10 +101,11 @@ void ASIOHost::audioThreadLoop() {
             if (callback) callback(left.data(), right.data(), frames);
             std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
         }
+        timeEndPeriod(1);
         return;
     }
 
-    constexpr int kNumBuffers = 3;
+    constexpr int kNumBuffers = 4;
     const size_t bytesPerFrame = use24Bit ? 6 : 4;
     const size_t bytesPerBuffer = frames * bytesPerFrame;
     std::vector<std::vector<uint8_t>> rawBuffers(kNumBuffers, std::vector<uint8_t>(bytesPerBuffer, 0));
@@ -149,14 +153,15 @@ void ASIOHost::audioThreadLoop() {
 
     for (int i = 0; i < kNumBuffers; ++i) fillAndSubmit(i);
 
-    int cur = 0;
     while (running.load(std::memory_order_acquire)) {
-        if (headers[cur].dwFlags & WHDR_DONE) {
-            waveOutUnprepareHeader(hWaveOut, &headers[cur], sizeof(WAVEHDR));
-            fillAndSubmit(cur);
-            cur = (cur + 1) % kNumBuffers;
-        } else {
-            Sleep(1);
+        WaitForSingleObject(hEvent, 20);
+        for (int i = 0; i < kNumBuffers; ++i) {
+            if (headers[i].dwFlags & WHDR_DONE) {
+                waveOutUnprepareHeader(hWaveOut, &headers[i], sizeof(WAVEHDR));
+                if (running.load(std::memory_order_acquire)) {
+                    fillAndSubmit(i);
+                }
+            }
         }
     }
 
@@ -165,6 +170,8 @@ void ASIOHost::audioThreadLoop() {
         if (headers[i].dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(hWaveOut, &headers[i], sizeof(WAVEHDR));
     }
     waveOutClose(hWaveOut);
+    if (hEvent) CloseHandle(hEvent);
+    timeEndPeriod(1);
 }
 
 }} // namespace HitHand::ASIO
