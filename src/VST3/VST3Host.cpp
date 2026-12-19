@@ -1,203 +1,162 @@
 #include "VST3Host.h"
+#include "pluginterfaces/base/funknown.h"
+#include "pluginterfaces/base/ipluginbase.h"
+#include "pluginterfaces/base/ibstream.h"
+#include "pluginterfaces/vst/ivstcomponent.h"
+#include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
+#include "pluginterfaces/vst/ivsthostapplication.h"
+#include "pluginterfaces/gui/iplugview.h"
+
 #include <windows.h>
-#include <objbase.h>
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <vector>
 
 namespace fs = std::filesystem;
+using namespace Steinberg;
+using namespace Steinberg::Vst;
 
 namespace HitHand { namespace VST3 {
 
 namespace {
 
-using TUID = char[16];
-using tresult = int32_t;
-constexpr tresult kResultOk = 0;
-constexpr tresult kNoInterface = static_cast<tresult>(0x80004002);
-
-struct PFactoryInfo {
-    char vendor[64];
-    char url[256];
-    char email[128];
-    int32_t flags;
-};
-
-struct PClassInfo {
-    TUID cid;
-    int32_t cardinality;
-    char category[32];
-    char name[64];
-};
-
-struct ViewRect {
-    int32_t left;
-    int32_t top;
-    int32_t right;
-    int32_t bottom;
-};
-
-struct FUnknown {
-    virtual tresult __stdcall queryInterface(const TUID _iid, void** obj) = 0;
-    virtual uint32_t __stdcall addRef() = 0;
-    virtual uint32_t __stdcall release() = 0;
-};
-
-struct IPluginFactory : public FUnknown {
-    virtual tresult __stdcall getFactoryInfo(PFactoryInfo* info) = 0;
-    virtual int32_t __stdcall countClasses() = 0;
-    virtual tresult __stdcall getClassInfo(int32_t index, PClassInfo* info) = 0;
-    virtual tresult __stdcall createInstance(const char* cid, const char* _iid, void** obj) = 0;
-};
-
-struct IPluginBase : public FUnknown {
-    virtual tresult __stdcall initialize(FUnknown* context) = 0;
-    virtual tresult __stdcall terminate() = 0;
-};
-
-struct IComponent : public IPluginBase {
-    virtual tresult __stdcall getControllerClassId(TUID classId) = 0;
-    virtual tresult __stdcall setIoMode(int32_t mode) = 0;
-    virtual int32_t __stdcall getBusCount(int32_t mediaType, int32_t dir) = 0;
-    virtual tresult __stdcall getBusInfo(int32_t mediaType, int32_t dir, int32_t index, void* bus) = 0;
-    virtual tresult __stdcall getRoutingInfo(void* inInfo, void* outInfo) = 0;
-    virtual tresult __stdcall activateBus(int32_t mediaType, int32_t dir, int32_t index, uint8_t state) = 0;
-    virtual tresult __stdcall setActive(uint8_t state) = 0;
-    virtual tresult __stdcall setState(void* state) = 0;
-    virtual tresult __stdcall getState(void* state) = 0;
-};
-
-struct IEditController : public IPluginBase {
-    virtual tresult __stdcall setComponentState(void* state) = 0;
-    virtual tresult __stdcall setState(void* state) = 0;
-    virtual tresult __stdcall getState(void* state) = 0;
-    virtual int32_t __stdcall getParameterCount() = 0;
-    virtual tresult __stdcall getParameterInfo(int32_t paramIndex, void* info) = 0;
-    virtual tresult __stdcall getParamStringByValue(uint32_t id, double valueNormalized, char16_t* string) = 0;
-    virtual tresult __stdcall getParamValueByString(uint32_t id, char16_t* string, double* valueNormalized) = 0;
-    virtual double __stdcall normalizedParamToPlain(uint32_t id, double valueNormalized) = 0;
-    virtual double __stdcall plainParamToNormalized(uint32_t id, double plainValue) = 0;
-    virtual double __stdcall getParamNormalized(uint32_t id) = 0;
-    virtual tresult __stdcall setParamNormalized(uint32_t id, double value) = 0;
-    virtual tresult __stdcall setComponentHandler(FUnknown* handler) = 0;
-    virtual FUnknown* __stdcall createView(const char* name) = 0;
-};
-
-struct IPlugFrame : public FUnknown {
-    virtual tresult __stdcall resizeView(void* view, ViewRect* newSize) = 0;
-};
-
-struct IPlugView : public FUnknown {
-    virtual tresult __stdcall isPlatformTypeSupported(const char* type) = 0;
-    virtual tresult __stdcall attached(void* parent, const char* type) = 0;
-    virtual tresult __stdcall removed() = 0;
-    virtual tresult __stdcall onWheel(float distance) = 0;
-    virtual tresult __stdcall onKeyDown(char16_t key, int16_t keyCode, int16_t modifiers) = 0;
-    virtual tresult __stdcall onKeyUp(char16_t key, int16_t keyCode, int16_t modifiers) = 0;
-    virtual tresult __stdcall getSize(ViewRect* size) = 0;
-    virtual tresult __stdcall onSize(ViewRect* newSize) = 0;
-    virtual tresult __stdcall onFocus(uint8_t state) = 0;
-    virtual tresult __stdcall setFrame(IPlugFrame* frame) = 0;
-    virtual tresult __stdcall canResize() = 0;
-    virtual tresult __stdcall checkSizeConstraint(ViewRect* rect) = 0;
-};
-
-// Exact Steinberg VST3 COM Little-Endian IIDs (Windows x64 ABI)
-constexpr TUID kFUnknownIID         = { (char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0xC0,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x00,(char)0x46 };
-constexpr TUID kIHostApplicationIID = { (char)0xE8,(char)0x5F,(char)0xE6,(char)0x58,(char)0xC6,(char)0x52,(char)0xC0,(char)0x4E,(char)0x96,(char)0x73,(char)0x47,(char)0x3E,(char)0x10,(char)0xED,(char)0x5F,(char)0x8E };
-constexpr TUID kIComponentIID       = { (char)0xE8,(char)0xA6,(char)0x4C,(char)0x6A,(char)0x9B,(char)0x5C,(char)0x4A,(char)0x42,(char)0xA2,(char)0xBD,(char)0x97,(char)0xE3,(char)0xBA,(char)0x71,(char)0x27,(char)0x73 };
-constexpr TUID kIEditControllerIID  = { (char)0xDC,(char)0xD7,(char)0xE5,(char)0x67,(char)0x1D,(char)0x42,(char)0x4B,(char)0x4E,(char)0x9E,(char)0x20,(char)0x68,(char)0x7A,(char)0x20,(char)0x98,(char)0xCB,(char)0x58 };
-constexpr TUID kICompHandlerIID     = { (char)0xE0,(char)0x60,(char)0x00,(char)0x93,(char)0xB9,(char)0x73,(char)0x6C,(char)0x46,(char)0xAD,(char)0xE9,(char)0x21,(char)0xDC,(char)0x7A,(char)0xE2,(char)0x45,(char)0x06 };
-constexpr TUID kIPlugViewIID        = { (char)0x5B,(char)0xC3,(char)0x39,(char)0xB2,(char)0xC1,(char)0x0B,(char)0x45,(char)0x3E,(char)0x9F,(char)0x84,(char)0x75,(char)0x7A,(char)0xE8,(char)0x95,(char)0x3D,(char)0x5E };
-constexpr TUID kIPlugFrameIID       = { (char)0x67,(char)0xCD,(char)0x7E,(char)0x36,(char)0xB9,(char)0x00,(char)0xC2,(char)0x4C,(char)0xBD,(char)0xCB,(char)0x03,(char)0x87,(char)0xBA,(char)0x02,(char)0xBE,(char)0x71 };
-
-bool iidEqual(const TUID a, const TUID b) {
-    return std::memcmp(a, b, 16) == 0;
-}
-
-class HostApplicationImpl : public FUnknown {
+class MemoryBStream : public IBStream {
 public:
-    tresult __stdcall queryInterface(const TUID _iid, void** obj) override {
-        if (iidEqual(_iid, kFUnknownIID) || iidEqual(_iid, kIHostApplicationIID)) {
+    tresult PLUGIN_API queryInterface(const TUID _iid, void** obj) override {
+        if (FUnknownPrivate::iidEqual(_iid, FUnknown::iid) || FUnknownPrivate::iidEqual(_iid, IBStream::iid)) {
             if (obj) *obj = this;
+            addRef();
             return kResultOk;
         }
         if (obj) *obj = nullptr;
         return kNoInterface;
     }
-    uint32_t __stdcall addRef() override { return 1; }
-    uint32_t __stdcall release() override { return 1; }
-    virtual tresult __stdcall getName(char16_t* name) {
-        if (name) {
-            const char16_t title[] = u"HitHand Master";
-            std::memcpy(name, title, sizeof(title));
+    uint32 PLUGIN_API addRef() override { return ++refCount; }
+    uint32 PLUGIN_API release() override {
+        uint32 r = --refCount;
+        if (r == 0) delete this;
+        return r;
+    }
+    tresult PLUGIN_API read(void* buffer, int32 numBytes, int32* numBytesRead) override {
+        if (!buffer || pos >= data.size()) {
+            if (numBytesRead) *numBytesRead = 0;
+            return kResultOk;
         }
+        size_t avail = data.size() - pos;
+        size_t toRead = std::min<size_t>(avail, std::max<int32>(0, numBytes));
+        std::memcpy(buffer, data.data() + pos, toRead);
+        pos += toRead;
+        if (numBytesRead) *numBytesRead = static_cast<int32>(toRead);
         return kResultOk;
     }
-    virtual tresult __stdcall createInstance(TUID, TUID, void** obj) {
-        if (obj) *obj = nullptr;
-        return kNoInterface;
+    tresult PLUGIN_API write(void* buffer, int32 numBytes, int32* numBytesWritten) override {
+        if (!buffer || numBytes <= 0) {
+            if (numBytesWritten) *numBytesWritten = 0;
+            return kResultOk;
+        }
+        size_t endPos = pos + static_cast<size_t>(numBytes);
+        if (endPos > data.size()) data.resize(endPos);
+        std::memcpy(data.data() + pos, buffer, static_cast<size_t>(numBytes));
+        pos = endPos;
+        if (numBytesWritten) *numBytesWritten = numBytes;
+        return kResultOk;
     }
+    tresult PLUGIN_API seek(int64 offset, int32 mode, int64* result) override {
+        int64 newPos = static_cast<int64>(pos);
+        if (mode == kIBSeekSet) newPos = offset;
+        else if (mode == kIBSeekCur) newPos += offset;
+        else if (mode == kIBSeekEnd) newPos = static_cast<int64>(data.size()) + offset;
+        if (newPos < 0) newPos = 0;
+        pos = static_cast<size_t>(newPos);
+        if (result) *result = newPos;
+        return kResultOk;
+    }
+    tresult PLUGIN_API tell(int64* result) override {
+        if (result) *result = static_cast<int64>(pos);
+        return kResultOk;
+    }
+private:
+    std::vector<uint8_t> data;
+    size_t pos = 0;
+    uint32 refCount = 1;
 };
 
-class ComponentHandlerImpl : public FUnknown {
+class HostApplication : public IHostApplication {
 public:
-    tresult __stdcall queryInterface(const TUID _iid, void** obj) override {
-        if (iidEqual(_iid, kFUnknownIID) || iidEqual(_iid, kICompHandlerIID)) {
+    tresult PLUGIN_API queryInterface(const TUID _iid, void** obj) override {
+        if (FUnknownPrivate::iidEqual(_iid, FUnknown::iid) || FUnknownPrivate::iidEqual(_iid, IHostApplication::iid)) {
             if (obj) *obj = this;
             return kResultOk;
         }
         if (obj) *obj = nullptr;
         return kNoInterface;
     }
-    uint32_t __stdcall addRef() override { return 1; }
-    uint32_t __stdcall release() override { return 1; }
-    virtual tresult __stdcall beginEdit(uint32_t) { return kResultOk; }
-    virtual tresult __stdcall performEdit(uint32_t, double) { return kResultOk; }
-    virtual tresult __stdcall endEdit(uint32_t) { return kResultOk; }
-    virtual tresult __stdcall restartComponent(int32_t) { return kResultOk; }
+    uint32 PLUGIN_API addRef() override { return 1; }
+    uint32 PLUGIN_API release() override { return 1; }
+    tresult PLUGIN_API getName(String128 name) override {
+        const char16_t title[] = u"HitHand Master";
+        std::memcpy(name, title, sizeof(title));
+        return kResultOk;
+    }
+    tresult PLUGIN_API createInstance(TUID, TUID, void** obj) override {
+        if (obj) *obj = nullptr;
+        return kNoInterface;
+    }
 };
 
-class PlugFrameImpl : public IPlugFrame {
+class ComponentHandler : public IComponentHandler {
 public:
-    tresult __stdcall queryInterface(const TUID _iid, void** obj) override {
-        if (iidEqual(_iid, kFUnknownIID) || iidEqual(_iid, kIPlugFrameIID)) {
+    tresult PLUGIN_API queryInterface(const TUID _iid, void** obj) override {
+        if (FUnknownPrivate::iidEqual(_iid, FUnknown::iid) || FUnknownPrivate::iidEqual(_iid, IComponentHandler::iid)) {
             if (obj) *obj = this;
             return kResultOk;
         }
         if (obj) *obj = nullptr;
         return kNoInterface;
     }
-    uint32_t __stdcall addRef() override { return 1; }
-    uint32_t __stdcall release() override { return 1; }
-    tresult __stdcall resizeView(void* view, ViewRect* newSize) override {
+    uint32 PLUGIN_API addRef() override { return 1; }
+    uint32 PLUGIN_API release() override { return 1; }
+    tresult PLUGIN_API beginEdit(ParamID) override { return kResultOk; }
+    tresult PLUGIN_API performEdit(ParamID, ParamValue) override { return kResultOk; }
+    tresult PLUGIN_API endEdit(ParamID) override { return kResultOk; }
+    tresult PLUGIN_API restartComponent(int32) override { return kResultOk; }
+};
+
+class PlugFrame : public IPlugFrame {
+public:
+    tresult PLUGIN_API queryInterface(const TUID _iid, void** obj) override {
+        if (FUnknownPrivate::iidEqual(_iid, FUnknown::iid) || FUnknownPrivate::iidEqual(_iid, IPlugFrame::iid)) {
+            if (obj) *obj = this;
+            return kResultOk;
+        }
+        if (obj) *obj = nullptr;
+        return kNoInterface;
+    }
+    uint32 PLUGIN_API addRef() override { return 1; }
+    uint32 PLUGIN_API release() override { return 1; }
+    tresult PLUGIN_API resizeView(IPlugView* view, ViewRect* newSize) override {
         if (view && newSize) {
-            reinterpret_cast<IPlugView*>(view)->onSize(newSize);
+            view->onSize(newSize);
         }
         return kResultOk;
     }
 };
 
-static HostApplicationImpl g_hostApp;
-static ComponentHandlerImpl g_compHandler;
-static PlugFrameImpl g_plugFrame;
+static HostApplication g_hostApp;
+static ComponentHandler g_compHandler;
+static PlugFrame g_plugFrame;
 
 } // namespace
 
-VST3Host::~VST3Host() {
-    shutdown();
-}
+VST3Host::~VST3Host() { shutdown(); }
 
-void VST3Host::init() {
-    loadConfig();
-    rescanPlugins();
-}
+void VST3Host::init() { loadConfig(); rescanPlugins(); }
 
 void VST3Host::shutdown() {
-    for (size_t i = 0; i < kNumSlots; ++i) {
-        unloadPlugin(i);
-    }
+    for (size_t i = 0; i < kNumSlots; ++i) unloadPlugin(i);
 }
 
 std::string VST3Host::getConfigPath() const {
@@ -245,9 +204,7 @@ void VST3Host::rescanPlugins() {
             }
         }
     }
-    std::sort(catalog.begin(), catalog.end(), [](const auto& a, const auto& b) {
-        return a.name < b.name;
-    });
+    std::sort(catalog.begin(), catalog.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
 }
 
 bool VST3Host::loadPlugin(size_t slotIndex, const std::string& bundlePath, void* parentHwnd) {
@@ -265,10 +222,10 @@ bool VST3Host::loadPlugin(size_t slotIndex, const std::string& bundlePath, void*
     HMODULE mod = LoadLibraryW(binaryPath.wstring().c_str());
     if (!mod) return false;
 
-    using InitDllFn = bool(__stdcall*)();
+    using InitDllFn = bool(PLUGIN_API*)();
     if (auto initFn = reinterpret_cast<InitDllFn>(GetProcAddress(mod, "InitDll"))) initFn();
 
-    using GetFactoryFn = IPluginFactory*(__stdcall*)();
+    using GetFactoryFn = IPluginFactory*(PLUGIN_API*)();
     auto getFactory = reinterpret_cast<GetFactoryFn>(GetProcAddress(mod, "GetPluginFactory"));
     IComponent* comp = nullptr;
     IEditController* ctrl = nullptr;
@@ -276,26 +233,42 @@ bool VST3Host::loadPlugin(size_t slotIndex, const std::string& bundlePath, void*
 
     if (getFactory) {
         if (IPluginFactory* factory = getFactory()) {
-            int32_t count = factory->countClasses();
-            for (int32_t i = 0; i < count; ++i) {
+            int32 count = factory->countClasses();
+            for (int32 i = 0; i < count; ++i) {
                 PClassInfo info{};
-                if (factory->getClassInfo(i, &info) == kResultOk && std::strcmp(info.category, "Audio Module Class") == 0) {
-                    if (factory->createInstance(info.cid, kIComponentIID, reinterpret_cast<void**>(&comp)) == kResultOk && comp) {
+                if (factory->getClassInfo(i, &info) == kResultOk && std::strcmp(info.category, kVstAudioEffectClass) == 0) {
+                    if (factory->createInstance(info.cid, IComponent::iid, reinterpret_cast<void**>(&comp)) == kResultOk && comp) {
                         comp->initialize(&g_hostApp);
-                        if (comp->queryInterface(kIEditControllerIID, reinterpret_cast<void**>(&ctrl)) != kResultOk || !ctrl) {
+                        IAudioProcessor* proc = nullptr;
+                        if (comp->queryInterface(IAudioProcessor::iid, reinterpret_cast<void**>(&proc)) == kResultOk && proc) {
+                            ProcessSetup setup{ kRealtime, kSample64, 4096, 48000.0 };
+                            if (proc->setupProcessing(setup) != kResultOk) {
+                                setup.symbolicSampleSize = kSample32;
+                                proc->setupProcessing(setup);
+                            }
+                            comp->activateBus(kAudio, kInput, 0, true);
+                            comp->activateBus(kAudio, kOutput, 0, true);
+                            comp->setActive(true);
+                            proc->setProcessing(true);
+                            proc->release();
+                        }
+                        if (comp->queryInterface(IEditController::iid, reinterpret_cast<void**>(&ctrl)) != kResultOk || !ctrl) {
                             TUID ctrlCid{};
                             if (comp->getControllerClassId(ctrlCid) == kResultOk) {
-                                if (factory->createInstance(ctrlCid, kIEditControllerIID, reinterpret_cast<void**>(&ctrl)) == kResultOk && ctrl) {
+                                if (factory->createInstance(ctrlCid, IEditController::iid, reinterpret_cast<void**>(&ctrl)) == kResultOk && ctrl) {
                                     ctrl->initialize(&g_hostApp);
                                 }
                             }
                         }
                         if (ctrl) {
                             ctrl->setComponentHandler(&g_compHandler);
-                            if (FUnknown* rawView = ctrl->createView("editor")) {
-                                rawView->queryInterface(kIPlugViewIID, reinterpret_cast<void**>(&view));
-                                rawView->release();
+                            auto* stream = new MemoryBStream();
+                            if (comp->getState(stream) == kResultOk) {
+                                stream->seek(0, IBStream::kIBSeekSet, nullptr);
+                                ctrl->setComponentState(stream);
                             }
+                            stream->release();
+                            view = ctrl->createView(ViewType::kEditor);
                         }
                         break;
                     }
@@ -315,9 +288,7 @@ bool VST3Host::loadPlugin(size_t slotIndex, const std::string& bundlePath, void*
     slots[slotIndex].hasEditor = (view != nullptr);
     slots[slotIndex].bypass = false;
 
-    if (parentHwnd && view) {
-        attachSlotEditor(slotIndex, parentHwnd);
-    }
+    if (parentHwnd && view) attachSlotEditor(slotIndex, parentHwnd);
     return true;
 }
 
@@ -325,9 +296,9 @@ void VST3Host::attachSlotEditor(size_t slotIndex, void* parentHwnd) {
     if (slotIndex >= kNumSlots || !parentHwnd) return;
     auto* view = reinterpret_cast<IPlugView*>(slots[slotIndex].plugViewPtr);
     if (!view) return;
-    if (view->isPlatformTypeSupported("HWND") == kResultOk) {
+    if (view->isPlatformTypeSupported(kPlatformTypeHWND) == kResultOk) {
         view->setFrame(&g_plugFrame);
-        view->attached(parentHwnd, "HWND");
+        view->attached(parentHwnd, kPlatformTypeHWND);
         RECT rc{};
         GetClientRect(reinterpret_cast<HWND>(parentHwnd), &rc);
         ViewRect vr{ 0, 0, rc.right - rc.left, rc.bottom - rc.top };
@@ -362,12 +333,13 @@ void VST3Host::unloadPlugin(size_t slotIndex) {
         ctrl->release();
     }
     if (auto* comp = reinterpret_cast<IComponent*>(slots[slotIndex].componentPtr)) {
+        comp->setActive(false);
         comp->terminate();
         comp->release();
     }
     if (slots[slotIndex].moduleHandle) {
         HMODULE mod = reinterpret_cast<HMODULE>(slots[slotIndex].moduleHandle);
-        using ExitDllFn = bool(__stdcall*)();
+        using ExitDllFn = bool(PLUGIN_API*)();
         if (auto exitFn = reinterpret_cast<ExitDllFn>(GetProcAddress(mod, "ExitDll"))) exitFn();
         FreeLibrary(mod);
     }
@@ -384,9 +356,29 @@ bool VST3Host::isBypassed(size_t slotIndex) const {
 }
 
 void VST3Host::processStereo(double* left, double* right, uint32_t frames) {
-    (void)left;
-    (void)right;
-    (void)frames;
+    if (globalBypass || !left || !right || frames == 0) return;
+    for (size_t i = 0; i < kNumSlots; ++i) {
+        if (slots[i].bypass || !slots[i].loaded || !slots[i].componentPtr) continue;
+        auto* comp = reinterpret_cast<IComponent*>(slots[i].componentPtr);
+        IAudioProcessor* proc = nullptr;
+        if (comp->queryInterface(IAudioProcessor::iid, reinterpret_cast<void**>(&proc)) == kResultOk && proc) {
+            if (proc->canProcessSampleSize(kSample64) == kResultOk) {
+                double* chans[2] = { left, right };
+                AudioBusBuffers inBus{ 2, 0, { chans } };
+                AudioBusBuffers outBus{ 2, 0, { chans } };
+                ProcessData pdata{};
+                pdata.processMode = kRealtime;
+                pdata.symbolicSampleSize = kSample64;
+                pdata.numSamples = static_cast<int32>(frames);
+                pdata.numInputs = 1;
+                pdata.inputs = &inBus;
+                pdata.numOutputs = 1;
+                pdata.outputs = &outBus;
+                proc->process(pdata);
+            }
+            proc->release();
+        }
+    }
 }
 
 }} // namespace HitHand::VST3
