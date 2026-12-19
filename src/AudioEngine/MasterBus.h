@@ -10,9 +10,15 @@ namespace HitHand { namespace Master {
 
 class MasterBus {
 public:
+    struct Config {
+        double sampleRate = 48000.0;
+        uint32_t maxBlockSize = 4096;
+    };
+
     MasterBus();
+    void init(const Config& cfg);
     void setSampleRate(double sr);
-    void process(double* left, double* right, uint32_t frames);
+    void processStereo(double* left, double* right, uint32_t frames);
 
     DSP::EQ3Band& getEQ() { return eq; }
     const DSP::EQ3Band& getEQ() const { return eq; }
@@ -53,6 +59,7 @@ private:
 
     void updateMr4Filters(double sr);
 
+    double currentSampleRate = 48000.0;
     DSP::EQ3Band eq;
     DSP::Fader fader;
     DSP::MasteringRack rack;

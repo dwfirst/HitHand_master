@@ -9,7 +9,8 @@
 namespace HitHand { namespace DSP {
 
 namespace {
-void calcHighPass(double sr, double freq, double q, auto& bq) {
+template <typename T>
+void calcHighPass(double sr, double freq, double q, T& bq) {
     double w0 = 2.0 * M_PI * std::clamp(freq, 10.0, sr * 0.45) / sr;
     double cosW = std::cos(w0);
     double sinW = std::sin(w0);
@@ -22,7 +23,8 @@ void calcHighPass(double sr, double freq, double q, auto& bq) {
     bq.a2 = (1.0 - alpha) / a0;
 }
 
-void calcLowPass(double sr, double freq, double q, auto& bq) {
+template <typename T>
+void calcLowPass(double sr, double freq, double q, T& bq) {
     double w0 = 2.0 * M_PI * std::clamp(freq, 10.0, sr * 0.45) / sr;
     double cosW = std::cos(w0);
     double sinW = std::sin(w0);
@@ -35,7 +37,8 @@ void calcLowPass(double sr, double freq, double q, auto& bq) {
     bq.a2 = (1.0 - alpha) / a0;
 }
 
-void calcLowShelf(double sr, double freq, double gainDb, double slope, auto& bq) {
+template <typename T>
+void calcLowShelf(double sr, double freq, double gainDb, double slope, T& bq) {
     double A = std::pow(10.0, gainDb / 40.0);
     double w0 = 2.0 * M_PI * freq / sr;
     double cosW = std::cos(w0);
@@ -50,7 +53,8 @@ void calcLowShelf(double sr, double freq, double gainDb, double slope, auto& bq)
     bq.a2 = ((A + 1.0) + (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
 }
 
-void calcHighShelf(double sr, double freq, double gainDb, double slope, auto& bq) {
+template <typename T>
+void calcHighShelf(double sr, double freq, double gainDb, double slope, T& bq) {
     double A = std::pow(10.0, gainDb / 40.0);
     double w0 = 2.0 * M_PI * std::min(freq, sr * 0.45) / sr;
     double cosW = std::cos(w0);
@@ -65,7 +69,8 @@ void calcHighShelf(double sr, double freq, double gainDb, double slope, auto& bq
     bq.a2 = ((A + 1.0) - (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
 }
 
-void calcPeak(double sr, double freq, double gainDb, double q, auto& bq) {
+template <typename T>
+void calcPeak(double sr, double freq, double gainDb, double q, T& bq) {
     double A = std::pow(10.0, gainDb / 40.0);
     double w0 = 2.0 * M_PI * freq / sr;
     double cosW = std::cos(w0);
@@ -79,7 +84,8 @@ void calcPeak(double sr, double freq, double gainDb, double q, auto& bq) {
     bq.a2 = (1.0 - alpha / A) / a0;
 }
 
-void calcAllPass(double sr, double phaseDeg, auto& bq) {
+template <typename T>
+void calcAllPass(double sr, double phaseDeg, T& bq) {
     // 2nd-order All-Pass phase rotation around 420 Hz center
     double freq = 420.0;
     double w0 = 2.0 * M_PI * freq / sr;
@@ -416,3 +422,4 @@ void MasteringRack::processStereo(double* left, double* right, uint32_t frames) 
 }
 
 }} // namespace HitHand::DSP
+

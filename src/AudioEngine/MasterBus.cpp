@@ -9,7 +9,8 @@
 namespace HitHand { namespace Master {
 
 namespace {
-void makePeak(double sr, double freq, double gainDb, double q, auto& bq) {
+template <typename T>
+void makePeak(double sr, double freq, double gainDb, double q, T& bq) {
     double A = std::pow(10.0, gainDb / 40.0);
     double w0 = 2.0 * M_PI * freq / sr;
     double cosW = std::cos(w0);
@@ -23,7 +24,8 @@ void makePeak(double sr, double freq, double gainDb, double q, auto& bq) {
     bq.a2 = (1.0 - alpha / A) / a0;
 }
 
-void makeHighShelf(double sr, double freq, double gainDb, double slope, auto& bq) {
+template <typename T>
+void makeHighShelf(double sr, double freq, double gainDb, double slope, T& bq) {
     double A = std::pow(10.0, gainDb / 40.0);
     double w0 = 2.0 * M_PI * std::min(freq, sr * 0.45) / sr;
     double cosW = std::cos(w0);
@@ -43,13 +45,16 @@ MasterBus::MasterBus() {
     setSampleRate(48000.0);
 }
 
+void MasterBus::init(const Config& cfg) {
+    setSampleRate(cfg.sampleRate);
+}
+
 void MasterBus::updateMr4Filters(double sr) {
-    // Edifier MR4 Spinorama / Klippel NFS flat reference correction curve
-    makePeak(sr, 52.0,    +3.2, 1.4, calL[0]); // Sub-bass extension
-    makePeak(sr, 135.0,   -2.1, 2.2, calL[1]); // Desk / cabinet mid-bass resonance
-    makePeak(sr, 3050.0,  +2.6, 2.4, calL[2]); // Crossover dip fill (honest midrange)
-    makePeak(sr, 5500.0,  -1.5, 2.8, calL[3]); // Tweeter presence peak tame
-    makeHighShelf(sr, 11800.0, -2.2, 0.75, calL[4]); // Top-end air neutralization
+    makePeak(sr, 52.0,    +3.2, 1.4, calL[0]);
+    makePeak(sr, 135.0,   -2.1, 2.2, calL[1]);
+    makePeak(sr, 3050.0,  +2.6, 2.4, calL[2]);
+    makePeak(sr, 5500.0,  -1.5, 2.8, calL[3]);
+    makeHighShelf(sr, 11800.0, -2.2, 0.75, calL[4]);
 
     for (size_t i = 0; i < 5; ++i) {
         calL[i].reset();
@@ -58,30 +63,29 @@ void MasterBus::updateMr4Filters(double sr) {
 }
 
 void MasterBus::setSampleRate(double sr) {
-    eq.setSampleRate(sr);
-    fader.setSampleRate(sr);
-    rack.setSampleRate(sr);
-    updateMr4Filters(sr > 8000.0 ? sr : 48000.0);
+    currentSampleRate = (sr > 8000.0) ? sr : 48000.0;
+    eq.reset();
+    rack.setSampleRate(currentSampleRate);
+    updateMr4Filters(currentSampleRate);
 }
 
-void MasterBus::process(double* left, double* right, uint32_t frames) {
+void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
     if (!left || !right || frames == 0) return;
 
-    eq.processStereo(left, right, frames);
+    eq.processStereo(currentSampleRate, left, right, frames);
     rack.processStereo(left, right, frames);
-    fader.processStereo(left, right, frames);
 
     bool isM = mono.load(std::memory_order_acquire);
     bool isD = dim.load(std::memory_order_acquire);
     bool isCal = mr4Cal.load(std::memory_order_acquire);
-    double dimGain = isD ? 0.1 : 1.0;
+    double gain = fader.getLinearGain() * (isD ? 0.1 : 1.0);
 
     double maxL = 0.0, maxR = 0.0, maxMid = 0.0, maxSide = 0.0;
     double sumLR = 0.0, sumL2 = 0.0, sumR2 = 0.0;
 
     for (uint32_t i = 0; i < frames; ++i) {
-        double l = left[i] * dimGain;
-        double r = right[i] * dimGain;
+        double l = left[i] * gain;
+        double r = right[i] * gain;
         if (isM) {
             double m = 0.7071067811865475 * (l + r);
             l = m;
@@ -92,7 +96,6 @@ void MasterBus::process(double* left, double* right, uint32_t frames) {
                 l = calL[f].process(l);
                 r = calR[f].process(r);
             }
-            // -3.2 dB headroom trim so +3.2 dB sub boost never clips DAC
             l *= 0.69183;
             r *= 0.69183;
         }
