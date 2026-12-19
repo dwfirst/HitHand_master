@@ -647,6 +647,29 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
             else swprintf_s(vStr, L"%+.1fdB", plain);
 
             drawRotaryKnob(L.rackKnobs[pid], knobNames[pid], vStr, norm, knobBipolar[pid], byp, modLed[m], modGlow[m]);
+
+            // 6 round Gain Reduction LEDs underneath each of the 3 compressor bands (LOW, MID, HI)
+            if (m == 2 && k < 3) {
+                double grDb = byp ? 0.0 : rack.getBandGrDb(k);
+                int litLeds = std::clamp(static_cast<int>(std::llround((grDb / 6.0) * 6.0)), 0, 6);
+                float kCx = 0.5f * (L.rackKnobs[pid].left + L.rackKnobs[pid].right);
+                float ledY = L.rackKnobs[pid].bottom - 3.5f;
+                float spacing = 6.2f;
+                float startX = kCx - 2.5f * spacing;
+                for (int d = 0; d < 6; ++d) {
+                    // Light from right to left (standard GR meter direction)
+                    bool on = (5 - d) < litLeds;
+                    float lx = startX + d * spacing;
+                    if (on) {
+                        ID2D1SolidColorBrush* cLed = (d == 0) ? brHotScarlet : ((d <= 2) ? brOrangeWarn : brGoldLed);
+                        ID2D1SolidColorBrush* cGlw = (d == 0) ? brHotScarletGlow : ((d <= 2) ? brOrangeGlow : brGoldGlow);
+                        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(lx, ledY), 2.8f, 2.8f), cGlw);
+                        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(lx, ledY), 1.45f, 1.45f), cLed);
+                    } else {
+                        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(lx, ledY), 1.2f, 1.2f), brDarkSlot);
+                    }
+                }
+            }
         }
     }
 
@@ -839,4 +862,5 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 

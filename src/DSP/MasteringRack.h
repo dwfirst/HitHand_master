@@ -62,6 +62,7 @@ public:
     void processStereo(double* left, double* right, uint32_t frames);
 
     double getGainReductionDb() const { return gainReductionDb.load(std::memory_order_relaxed); }
+    double getBandGrDb(int band) const { return (band >= 0 && band < 3) ? bandGrDb[band].load(std::memory_order_relaxed) : 0.0; }
 
 private:
     struct Biquad {
@@ -96,6 +97,7 @@ private:
     std::atomic<bool> routeSatBeforeComp{false};
     std::atomic<bool> routeMsLimLink{false};
     std::atomic<double> gainReductionDb{0.0};
+    std::array<std::atomic<double>, 3> bandGrDb{};
 
     // Cached parameters for coefficient updates
     double lastSideHz = -1.0, lastPhaseDeg = -999.0;
@@ -114,4 +116,5 @@ private:
 };
 
 }} // namespace HitHand::DSP
+
 

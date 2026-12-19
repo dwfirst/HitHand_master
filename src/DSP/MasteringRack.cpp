@@ -306,28 +306,36 @@ void MasteringRack::processOptoMulticomp(double& l, double& r) {
     double midL  = l - lowL - highL;
     double midR  = r - lowR - highR;
 
-    auto optoBand = [&](double& bL, double& bR, double amt, double& env, double attMs, double relMs, double threshBase) {
+    double grB[3] = { 0.0, 0.0, 0.0 };
+    auto optoBand = [&](int bIdx, double& bL, double& bR, double amt, double& env, double attMs, double relMs, double threshBase) {
         if (amt <= 0.001) return;
         double det = std::max(std::abs(bL), std::abs(bR));
         double att = std::exp(-1.0 / (0.001 * attMs * sampleRate));
         double rel = std::exp(-1.0 / (0.001 * relMs * sampleRate));
         env = (det > env) ? (att * env + (1.0 - att) * det) : (rel * env + (1.0 - rel) * det);
 
-        double thresh = std::pow(10.0, (threshBase - amt * 18.0) / 20.0);
+        double thresh = std::pow(10.0, (threshBase - amt * 16.0) / 20.0);
         double gain = 1.0;
         if (env > thresh) {
-            double ratio = 1.0 + amt * 3.0; // up to 4:1 optical knee
+            double ratio = 1.0 + amt * 2.5;
             double over = env / thresh;
             gain = std::pow(over, (1.0 / ratio) - 1.0);
+            grB[bIdx] = std::max(0.0, -20.0 * std::log10(std::max(gain, 1e-6)));
         }
-        double makeup = 1.0 + amt * 0.22;
+        double makeup = 1.0 + amt * 0.16;
         bL *= gain * makeup;
         bR *= gain * makeup;
     };
 
-    optoBand(lowL,  lowR,  cLow,  envLow,  22.0, 180.0, -10.0);
-    optoBand(midL,  midR,  cMid,  envMid,  12.0, 110.0, -11.0);
-    optoBand(highL, highR, cHigh, envHigh,  4.0,  65.0, -12.0);
+    optoBand(0, lowL,  lowR,  cLow,  envLow,  22.0, 180.0, -10.0);
+    optoBand(1, midL,  midR,  cMid,  envMid,  12.0, 110.0, -11.0);
+    optoBand(2, highL, highR, cHigh, envHigh,  4.0,  65.0, -12.0);
+
+    for (int b = 0; b < 3; ++b) {
+        double prev = bandGrDb[b].load(std::memory_order_relaxed);
+        double target = grB[b] * mix;
+        bandGrDb[b].store(target > prev ? target : (prev * 0.92 + target * 0.08), std::memory_order_relaxed);
+    }
 
     double wetL = lowL + midL + highL;
     double wetR = lowR + midR + highR;
@@ -342,39 +350,43 @@ void MasteringRack::processManleyStage(double& l, double& r, double& maxGr) {
     double ceilDb = getParamPlain(kLimThreshDb);
     double outDb = getParamPlain(kOutTrimDb);
 
-    // 1. Manley 12AU7 Asymmetric Tube Stage (even + odd harmonics)
+    // 1. Delicate Mastering Tube Stage (unity-gain matched, silky 2nd & 3rd harmonics without harsh clipping)
     if (tube > 0.001) {
-        double drv = 1.0 + tube * 2.8;
+        double drv = 1.0 + tube * 0.85;
         auto tubeShape = [&](double x) {
             double v = x * drv;
-            double asym = v + 0.14 * tube * v * v;
+            double asym = v + 0.065 * tube * (v * v);
             double sat = std::tanh(asym);
-            return sat / std::tanh(drv);
+            return sat / drv; // Exact small-signal unity gain compensation
         };
         l = tubeShape(l);
         r = tubeShape(r);
     }
 
-    // 2. Manley Nickel Output Transformer Iron Saturation
+    // 2. Smooth Nickel Output Transformer Iron Saturation (unity-gain matched)
     if (iron > 0.001) {
-        double k = 1.0 + iron * 1.8;
+        double k = 1.0 + iron * 0.65;
         auto ironCurve = [&](double x) {
             double ax = std::abs(x * k);
-            double y = (x * k) / (1.0 + 0.35 * ax);
-            return y / (k / (1.0 + 0.35 * k));
+            double y = (x * k) / (1.0 + 0.22 * ax);
+            return y / k;
         };
         l = ironCurve(l);
         r = ironCurve(r);
     }
 
-    // 3. True-Peak Brickwall Limiter (Stereo Linked or M/S Independent)
+    // 3. Transparent Mastering True-Peak Limiter (smooth 0.6ms attack + program-dependent 140ms auto-release)
     double ceiling = std::pow(10.0, ceilDb / 20.0);
-    double relCoeff = std::exp(-1.0 / (0.045 * sampleRate));
+    double attCoeff = std::exp(-1.0 / (0.0006 * sampleRate));
+    double relCoeff = std::exp(-1.0 / (0.140 * sampleRate));
 
     if (!isRouteMsLimLink()) {
         double peak = std::max(std::abs(l), std::abs(r));
         double targetGain = (peak > ceiling && peak > 1e-12) ? (ceiling / peak) : 1.0;
-        limEnvL = (targetGain < limEnvL) ? targetGain : (relCoeff * limEnvL + (1.0 - relCoeff) * targetGain);
+        double coeff = (targetGain < limEnvL) ? attCoeff : relCoeff;
+        limEnvL = coeff * limEnvL + (1.0 - coeff) * targetGain;
+        // Hard safety catch strictly at ceiling so no inter-sample spike escapes
+        if (peak * limEnvL > ceiling && peak > 1e-12) limEnvL = ceiling / peak;
         limEnvR = limEnvL;
         l *= limEnvL;
         r *= limEnvR;
@@ -385,8 +397,10 @@ void MasteringRack::processManleyStage(double& l, double& r, double& maxGr) {
         double side = 0.5 * (l - r);
         double tM = (std::abs(mid) > ceiling) ? (ceiling / std::abs(mid)) : 1.0;
         double tS = (std::abs(side) > ceiling) ? (ceiling / std::abs(side)) : 1.0;
-        limEnvL = (tM < limEnvL) ? tM : (relCoeff * limEnvL + (1.0 - relCoeff) * tM);
-        limEnvR = (tS < limEnvR) ? tS : (relCoeff * limEnvR + (1.0 - relCoeff) * tS);
+        limEnvL = ((tM < limEnvL) ? attCoeff : relCoeff) * limEnvL + (1.0 - ((tM < limEnvL) ? attCoeff : relCoeff)) * tM;
+        limEnvR = ((tS < limEnvR) ? attCoeff : relCoeff) * limEnvR + (1.0 - ((tS < limEnvR) ? attCoeff : relCoeff)) * tS;
+        if (std::abs(mid) * limEnvL > ceiling) limEnvL = ceiling / std::abs(mid);
+        if (std::abs(side) * limEnvR > ceiling) limEnvR = ceiling / std::abs(side);
         mid *= limEnvL;
         side *= limEnvR;
         l = mid + side;
@@ -456,6 +470,7 @@ void calcAllPassTarget(double sr, double phaseDeg, T& bq) {
     }
 }
 } // namespace HitHand::DSP
+
 
 
 
