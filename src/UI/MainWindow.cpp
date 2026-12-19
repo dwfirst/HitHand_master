@@ -357,7 +357,9 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     if (!rightButton && ptInRectF(fx, fy, L.btnEqBypass)) { bus.getEQ().setBypass(!bus.getEQ().isBypassed()); return; }
     if (!rightButton && ptInRectF(fx, fy, L.btnMono))     { bus.setMono(!bus.isMono()); return; }
     if (!rightButton && ptInRectF(fx, fy, L.btnDim))      { bus.setDim(!bus.isDim()); return; }
-    if (!rightButton && ptInRectF(fx, fy, L.btnMr4Cal))   { bus.setMr4Cal(!bus.isMr4Cal()); return; }
+    if (!rightButton && ptInRectF(fx, fy, L.btnMr4Cal))    { bus.setMr4Cal(!bus.isMr4Cal()); return; }
+    if (!rightButton && ptInRectF(fx, fy, L.btnNoisePink)) { engine->setNoiseMode(engine->getNoiseMode() == 1 ? 0 : 1); return; }
+    if (!rightButton && ptInRectF(fx, fy, L.btnNoiseGrey)) { engine->setNoiseMode(engine->getNoiseMode() == 2 ? 0 : 2); return; }
 
     if (!rightButton) {
         if (ptInRectF(fx, fy, L.knobEqLow))  { draggingStripKnob = 0; knobDragStartY = y; knobDragStartVal = bus.getEQ().getLowGain(); return; }
@@ -512,6 +514,7 @@ void MainWindow::saveWavDialog() {
 }
 
 }} // namespace HitHand::UI
+
 
 
 

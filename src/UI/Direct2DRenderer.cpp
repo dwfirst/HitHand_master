@@ -341,8 +341,12 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.btnMono     = D2D1::RectF(lx + btn3W + 4.0f, y, lx + btn3W * 2.0f + 4.0f, y + 20.0f);
     L.btnDim      = D2D1::RectF(lx + (btn3W + 4.0f) * 2.0f, y, lx + lw, y + 20.0f);
     y += 24.0f;
-    L.btnMr4Cal   = D2D1::RectF(lx, y, lx + lw, y + 20.0f);
-    y += 26.0f;
+    L.btnMr4Cal   = D2D1::RectF(lx, y, lx + lw, y + 19.0f);
+    y += 22.0f;
+    float nBtnW = (lw - 4.0f) * 0.5f;
+    L.btnNoisePink = D2D1::RectF(lx, y, lx + nBtnW, y + 18.0f);
+    L.btnNoiseGrey = D2D1::RectF(lx + nBtnW + 4.0f, y, lx + lw, y + 18.0f);
+    y += 23.0f;
 
     float faderBottom = std::max(y + 80.0f, bodyBottom - 22.0f);
     L.faderTrack = D2D1::RectF(lx + 36.0f, y, lx + lw - 36.0f, faderBottom);
@@ -554,6 +558,9 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     drawTactileButton(L.btnMono, L"MONO", bus.isMono(), brNeonPulsar, brNeonPulsarGlow);
     drawTactileButton(L.btnDim,  L"DIM",  bus.isDim(),  brHotScarlet, brNeonPulsarGlow);
     drawTactileButton(L.btnMr4Cal, bus.isMr4Cal() ? L"MON REF: FLAT" : L"MON REF: OFF", bus.isMr4Cal(), brAcidNeon, brAcidGlow);
+    int nMode = engine.getNoiseMode();
+    drawTactileButton(L.btnNoisePink, L"PINK", nMode == 1, brNeonPulsar, brNeonPulsarGlow);
+    drawTactileButton(L.btnNoiseGrey, L"GREY", nMode == 2, brCyanRetro,  brSkyGlow);
 
     double volDb = fader.getVolumeDb();
     float normPos = std::clamp(static_cast<float>((volDb - (-60.0)) / 66.0), 0.0f, 1.0f);
@@ -773,8 +780,14 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         double tiltedMag = mag * std::pow(10.0, (octFrom1k * 3.0) / 20.0);
         double db = (tiltedMag > 1e-7) ? (20.0 * std::log10(tiltedMag * 6.5)) : -72.0;
         float lvl = static_cast<float>(std::clamp((db + 60.0) / 56.0, 0.0, 1.0));
-        if (lvl > peakHoldBars[c]) peakHoldBars[c] = lvl;
-        else peakHoldBars[c] = std::max(0.0f, peakHoldBars[c] - 0.016f);
+        if (lvl >= peakHoldBars[c]) {
+            peakHoldBars[c] = lvl;
+            peakHoldTimers[c] = 28; // Freeze peak ridge for ~0.45 seconds so frequency slope is clearly readable
+        } else if (peakHoldTimers[c] > 0) {
+            --peakHoldTimers[c];
+        } else {
+            peakHoldBars[c] = std::max(0.0f, peakHoldBars[c] - 0.012f);
+        }
 
         int litR = static_cast<int>(std::llround(lvl * sRows));
         int holdR = static_cast<int>(std::llround(peakHoldBars[c] * (sRows - 1)));
@@ -783,9 +796,12 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
             float px = specWin.left + 3.0f + c * (cellW + 1.0f);
             float py = specWin.top + 3.0f + r * (cellH + 1.0f);
             D2D1_RECT_F cell = D2D1::RectF(px, py, px + cellW, py + cellH);
-            bool lit = (fromBot < litR) || (holdR > 0 && fromBot == holdR);
+            bool isHoldRidge = (holdR > 0 && fromBot == holdR);
+            bool lit = (fromBot < litR) || isHoldRidge;
             ID2D1SolidColorBrush* br = brMatrixDark;
-            if (lit) {
+            if (isHoldRidge) {
+                br = (fromBot >= sRows - 2) ? brHotScarlet : brAluminumLight; // Crisp peak-hold contour ridge
+            } else if (lit) {
                 if (fromBot >= sRows - 2) br = brHotScarlet;
                 else if (fromBot >= sRows - 5) br = brOrangeWarn;
                 else if (fromBot >= sRows - 9) br = brGoldLed;
@@ -805,7 +821,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     rt->DrawLine(D2D1::Point2F(xyCx - xyRx * 0.7f, xyCy - xyRy * 0.7f), D2D1::Point2F(xyCx + xyRx * 0.7f, xyCy + xyRy * 0.7f), brMatrixDark, 0.8f);
     rt->DrawLine(D2D1::Point2F(xyCx - xyRx * 0.7f, xyCy + xyRy * 0.7f), D2D1::Point2F(xyCx + xyRx * 0.7f, xyCy - xyRy * 0.7f), brMatrixDark, 0.8f);
 
-    for (size_t i = 0; i + 1 < scope.size(); i += 2) {
+    for (size_t i = 0; i + 1 < scope.size(); i += 4) {
         float l = scope[i];
         float r = scope[i + 1];
         float chPeak = std::max(std::abs(l), std::abs(r));
@@ -891,6 +907,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 

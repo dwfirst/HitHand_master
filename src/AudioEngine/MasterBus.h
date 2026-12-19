@@ -35,7 +35,7 @@ public:
     void setDim(bool d) { dim.store(d, std::memory_order_release); }
     bool isDim() const { return dim.load(std::memory_order_acquire); }
 
-    void setMr4Cal(bool c) { mr4Cal.store(c, std::memory_order_release); }
+    void setMr4Cal(bool c) { if (c != mr4Cal.load(std::memory_order_acquire)) { for (size_t i = 0; i < 5; ++i) { calL[i].reset(); calR[i].reset(); } } mr4Cal.store(c, std::memory_order_release); }
     bool isMr4Cal() const { return mr4Cal.load(std::memory_order_acquire); }
 
     double getPeakLeft() const { return peakLeft.load(std::memory_order_relaxed); }
@@ -94,4 +94,5 @@ private:
 };
 
 }} // namespace HitHand::Master
+
 

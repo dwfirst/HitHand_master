@@ -33,6 +33,8 @@ struct ConsoleLayout {
     D2D1_RECT_F btnMono{};
     D2D1_RECT_F btnDim{};
     D2D1_RECT_F btnMr4Cal{};
+    D2D1_RECT_F btnNoisePink{};
+    D2D1_RECT_F btnNoiseGrey{};
     D2D1_RECT_F faderTrack{};
 
     D2D1_RECT_F routeToggles[3]{};
@@ -114,7 +116,9 @@ private:
     size_t cachedFrames = 0;
     uint32_t cachedRevision = 0;
     std::array<float, 36> peakHoldBars{};
+    std::array<int, 36> peakHoldTimers{};
 };
 
 }} // namespace HitHand::UI
+
 
