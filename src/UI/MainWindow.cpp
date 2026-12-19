@@ -32,7 +32,10 @@ enum MenuCmd : WORD {
     ID_POPUP_BROWSE = 5001,
     ID_POPUP_UNLOAD = 5002,
     ID_POPUP_SET_DIR = 5003,
-    ID_POPUP_CATALOG_BASE = 6000
+    ID_POPUP_CATALOG_BASE = 6000,
+    ID_AUDIO_PANEL = 7001,
+    ID_AUDIO_WIN_FALLBACK = 7002,
+    ID_AUDIO_ASIO_BASE = 7100
 };
 
 bool ptInRectF(float x, float y, const D2D1_RECT_F& r) {
@@ -129,6 +132,20 @@ void MainWindow::buildMainMenu() {
     AppendMenuW(hSlots, MF_STRING, ID_SLOT_SET_DIR, L"Set Custom VST3 &Folder...");
     AppendMenuW(hSlots, MF_STRING, ID_SLOT_RESCAN, L"&Rescan VST3 Plugins");
     AppendMenuW(hMenuBar, MF_POPUP, reinterpret_cast<UINT_PTR>(hSlots), L"&Slots");
+
+    HMENU hAudio = CreatePopupMenu();
+    auto asioDrivers = ASIO::ASIOHost::enumerateAsioDrivers();
+    int activeIdx = engine ? engine->getActiveDriverIndex() : -1;
+    for (size_t i = 0; i < asioDrivers.size(); ++i) {
+        UINT flags = MF_STRING | ((activeIdx == static_cast<int>(i)) ? MF_CHECKED : 0);
+        std::wstring wdrv = L"ASIO: " + utf8ToWide(asioDrivers[i].name);
+        AppendMenuW(hAudio, flags, ID_AUDIO_ASIO_BASE + static_cast<WORD>(i), wdrv.c_str());
+    }
+    if (!asioDrivers.empty()) AppendMenuW(hAudio, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(hAudio, MF_STRING | ((activeIdx == -1) ? MF_CHECKED : 0), ID_AUDIO_WIN_FALLBACK, L"Windows 24-Bit Direct Out (Fallback)");
+    AppendMenuW(hAudio, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(hAudio, MF_STRING, ID_AUDIO_PANEL, L"Open ASIO &Control Panel...");
+    AppendMenuW(hMenuBar, MF_POPUP, reinterpret_cast<UINT_PTR>(hAudio), L"&Audio");
 
     SetMenu(hwnd, hMenuBar);
 }
@@ -244,6 +261,23 @@ void MainWindow::handleDropFiles(HDROP hDrop) {
 void MainWindow::handleCommand(WORD cmdId) {
     if (!engine) return;
     auto& bus = engine->getMasterBus();
+    if (cmdId >= ID_AUDIO_ASIO_BASE) {
+        int drvIdx = static_cast<int>(cmdId - ID_AUDIO_ASIO_BASE);
+        engine->selectAudioDriver(drvIdx);
+        buildMainMenu();
+        DrawMenuBar(hwnd);
+        return;
+    }
+    if (cmdId == ID_AUDIO_WIN_FALLBACK) {
+        engine->selectAudioDriver(-1);
+        buildMainMenu();
+        DrawMenuBar(hwnd);
+        return;
+    }
+    if (cmdId == ID_AUDIO_PANEL) {
+        engine->openAsioControlPanel();
+        return;
+    }
     if (cmdId >= ID_POPUP_CATALOG_BASE) {
         size_t idx = cmdId - ID_POPUP_CATALOG_BASE;
         const auto& cat = bus.getVST3().getDiscoveredPlugins();
@@ -449,3 +483,4 @@ void MainWindow::openVstDialog(size_t slotIndex) {
 }
 
 }} // namespace HitHand::UI
+

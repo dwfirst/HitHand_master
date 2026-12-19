@@ -36,6 +36,9 @@ public:
     uint32_t getSampleRate() const { return sampleRate; }
     std::string getLoadedFileName() const { return loadedFileName; }
     std::string getDeviceName() const { return audioOut.getDeviceName(); }
+    int getActiveDriverIndex() const { return audioOut.getActiveDriverIndex(); }
+    bool selectAudioDriver(int driverIndex);
+    void openAsioControlPanel() { audioOut.openControlPanel(); }
 
     void copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins) const;
     void copyScopeData(std::array<float, kScopeSize>& outScope) const;
@@ -63,3 +66,4 @@ private:
 };
 
 }} // namespace HitHand::Master
+

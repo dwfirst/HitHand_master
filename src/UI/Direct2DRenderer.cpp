@@ -191,7 +191,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     D2D1_RECT_F wfHeader = D2D1::RectF(wfLeft, 3.0f, wfRight, 22.0f);
     std::string fname = engine.getLoadedFileName();
     std::wstring wname(fname.begin(), fname.end());
-    drawText(L"TRACK // " + wname + L"  [64-BIT FLOAT CORE]", wfHeader, brCosmicSage, false, true);
+    drawText(L"TRACK // " + wname + L"  [" + std::wstring(engine.getDeviceName().begin(), engine.getDeviceName().end()) + L"]", wfHeader, brCosmicSage, false, true);
     rt->DrawLine(D2D1::Point2F(wfLeft, wfMidY), D2D1::Point2F(wfRight, wfMidY), brMatrixDark, 1.0f);
 
     size_t wfBins = static_cast<size_t>(std::max(10.0f, wfRight - wfLeft));
@@ -349,4 +349,5 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
 }
 
 }} // namespace HitHand::UI
+
 
