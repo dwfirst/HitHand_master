@@ -170,8 +170,16 @@ LRESULT CALLBACK MainWindow::staticWndProc(HWND hwnd, UINT msg, WPARAM wParam, L
 
 LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
+        case WM_GETMINMAXINFO: {
+            auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
+            mmi->ptMinTrackSize.x = 1040;
+            mmi->ptMinTrackSize.y = 600;
+            return 0;
+        }
         case WM_SIZE:
-            renderer.resize(LOWORD(lParam), HIWORD(lParam));
+            if (wParam != SIZE_MINIMIZED) {
+                renderer.resize(LOWORD(lParam), HIWORD(lParam));
+            }
             return 0;
         case WM_TIMER:
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -504,6 +512,7 @@ void MainWindow::saveWavDialog() {
 }
 
 }} // namespace HitHand::UI
+
 
 
 

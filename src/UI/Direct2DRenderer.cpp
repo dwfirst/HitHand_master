@@ -284,8 +284,10 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     const float pad = 8.0f;
     const float gap = 6.0f;
     const float toolbarH = 28.0f;
-    const float waveH = 295.0f;
     const float telemH = 44.0f;
+    const float minBodyH = 348.0f; // Guarantees >= 74px per rack module so knobs & LEDs never overlap headers
+    const float fixedChromeH = pad + toolbarH + 4.0f + 5.0f + telemH + gap + minBodyH + pad;
+    const float waveH = std::clamp(h - fixedChromeH, 110.0f, 295.0f);
     const float waveBottom = pad + toolbarH + 4.0f + waveH;
     const float telemTop = waveBottom + 5.0f;
     const float topTotal = telemTop + telemH;
@@ -313,7 +315,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.toolUndo    = D2D1::RectF(tx, ty, tx + 58.0f, ty + th);
 
     float bodyTop = topTotal + gap;
-    float bodyBottom = std::max(bodyTop + 280.0f, h - pad);
+    float bodyBottom = std::max(bodyTop + minBodyH, h - pad);
 
     L.leftMaster = D2D1::RectF(pad, bodyTop, pad + leftW, bodyBottom);
     float rightStart = std::max(L.leftMaster.right + gap + 370.0f, w - pad - rightW);
@@ -374,7 +376,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
         float kAreaX = cx + 8.0f;
         float kAreaW = modW - 16.0f;
         float kw = kAreaW / 4.0f;
-        float headerH = 18.0f; float blockH = (m == 2) ? 58.0f : 50.0f; float ky = my + headerH + std::max(0.0f, ((modH - headerH) - blockH) * 0.5f);
+        float headerH = 16.0f; float blockH = (m == 2) ? 56.0f : 49.0f; float ky = my + headerH + std::max(0.0f, ((modH - headerH) - blockH) * 0.5f);
         for (int k = 0; k < 4; ++k) {
             L.rackKnobs[m * 4 + k] = D2D1::RectF(kAreaX + k * kw, ky, kAreaX + (k + 1) * kw, my + modH - 2.0f);
         }
@@ -862,6 +864,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
