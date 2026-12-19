@@ -377,7 +377,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     if (!rightButton) {
         D2D1_RECT_F stripEqRects[3] = { L.knobEqLow, L.knobEqMid, L.knobEqHigh };
         for (int s = 0; s < 3; ++s) {
-            float kCx = 0.5f * (stripEqRects[s].left + stripEqRects[s].right); D2D1_RECT_F sBtn = D2D1::RectF(std::max(stripEqRects[s].left + 1.0f, kCx - 34.0f), stripEqRects[s].top + 10.0f, std::max(stripEqRects[s].left + 16.0f, kCx - 19.0f), stripEqRects[s].top + 25.0f);
+            float kCx = 0.5f * (stripEqRects[s].left + stripEqRects[s].right); D2D1_RECT_F sBtn = D2D1::RectF(kCx - 10.0f, stripEqRects[s].top + 51.0f, kCx + 10.0f, stripEqRects[s].top + 64.0f);
             double fHz = getEqKnobSoloFreq(s, -1);
             if (ptInRectF(fx, fy, sBtn)) {
                 bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
@@ -450,7 +450,7 @@ void MainWindow::handleMouseMove(int x, int y) {
 
     if (draggingStripKnob >= 0) {
         double sens = (GetKeyState(VK_SHIFT) & 0x8000) ? 0.015 : 0.06;
-        double newVal = std::clamp(knobDragStartVal + (knobDragStartY - y) * sens, -6.0, 6.0);
+        double newVal = std::clamp(knobDragStartVal + (knobDragStartY - y) * sens, -10.0, 10.0);
         auto& eq = engine->getMasterBus().getEQ();
         if (draggingStripKnob == 0) eq.setLowShelf(40.0, newVal);
         else if (draggingStripKnob == 1) eq.setMidBell(2500.0, newVal, 0.404);
@@ -495,9 +495,9 @@ void MainWindow::handleMouseWheel(int x, int y, short delta) {
     auto& bus = engine->getMasterBus();
     auto& rack = bus.getRack();
 
-    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, std::clamp(bus.getEQ().getLowGain() + dir * 0.5 * fine, -6.0, 6.0)); return; }
-    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir * 0.5 * fine, -6.0, 6.0), 0.404); return; }
-    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, std::clamp(bus.getEQ().getHighGain() + dir * 0.5 * fine, -6.0, 6.0)); return; }
+    if (ptInRectF(fx, fy, L.knobEqLow))  { bus.getEQ().setLowShelf(40.0, std::clamp(bus.getEQ().getLowGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
+    if (ptInRectF(fx, fy, L.knobEqMid))  { bus.getEQ().setMidBell(2500.0, std::clamp(bus.getEQ().getMidGain() + dir * 0.5 * fine, -10.0, 10.0), 0.404); return; }
+    if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(14000.0, std::clamp(bus.getEQ().getHighGain() + dir * 0.5 * fine, -10.0, 10.0)); return; }
 
     for (int p = 0; p < 16; ++p) {
         if (ptInRectF(fx, fy, L.rackKnobs[p])) {
@@ -561,6 +561,7 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
 
 
 

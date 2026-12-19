@@ -334,8 +334,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.knobEqLow  = D2D1::RectF(lx, y, lx + knobW, y + 60.0f);
     L.knobEqMid  = D2D1::RectF(lx + knobW, y, lx + knobW * 2.0f, y + 60.0f);
     L.knobEqHigh = D2D1::RectF(lx + knobW * 2.0f, y, lx + lw, y + 60.0f);
-    y += 64.0f;
-
+    y += 68.0f;
     float btn3W = (lw - 8.0f) / 3.0f;
     L.btnEqBypass = D2D1::RectF(lx, y, lx + btn3W, y + 20.0f);
     L.btnMono     = D2D1::RectF(lx + btn3W + 4.0f, y, lx + btn3W * 2.0f + 4.0f, y + 20.0f);
@@ -548,11 +547,11 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     drawTactileButton(L.btnStop, L"STOP", false, brHotScarlet, brNeonPulsarGlow);
 
     swprintf_s(buf, L"%+.1f", eq.getLowGain());
-    drawRotaryKnob(L.knobEqLow, L"LOW", buf, (eq.getLowGain() + 6.0) / 12.0, true, eq.isBypassed(), brVioletLed, brVioletGlow);
+    drawRotaryKnob(L.knobEqLow, L"LOW", buf, (eq.getLowGain() + 10.0) / 20.0, true, eq.isBypassed(), brVioletLed, brVioletGlow);
     swprintf_s(buf, L"%+.1f", eq.getMidGain());
-    drawRotaryKnob(L.knobEqMid, L"MID", buf, (eq.getMidGain() + 6.0) / 12.0, true, eq.isBypassed(), brSkyLed, brSkyGlow);
+    drawRotaryKnob(L.knobEqMid, L"MID", buf, (eq.getMidGain() + 10.0) / 20.0, true, eq.isBypassed(), brSkyLed, brSkyGlow);
     swprintf_s(buf, L"%+.1f", eq.getHighGain());
-    drawRotaryKnob(L.knobEqHigh, L"HIGH", buf, (eq.getHighGain() + 6.0) / 12.0, true, eq.isBypassed(), brNeonPulsar, brNeonPulsarGlow);
+    drawRotaryKnob(L.knobEqHigh, L"HIGH", buf, (eq.getHighGain() + 10.0) / 20.0, true, eq.isBypassed(), brNeonPulsar, brNeonPulsarGlow);
 
     double curSolo = bus.getEqSoloFreq();
     auto drawSoloBadge = [&](const D2D1_RECT_F& kr, double targetHz) {
@@ -561,9 +560,16 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         drawRoundedPanel(sb, 3.0f, isSolo ? brGoldGlow : brDarkSlot, isSolo ? brGoldLed : brAluminumDark, 0.9f);
         drawText(L"S", sb, isSolo ? brGoldLed : brCosmicSage, true, true);
     };
-    drawSoloBadge(L.knobEqLow,  40.0);
-    drawSoloBadge(L.knobEqMid,  2500.0);
-    drawSoloBadge(L.knobEqHigh, 14000.0);
+    auto drawStripSoloBadge = [&](const D2D1_RECT_F& kr, double targetHz) {
+        bool isSolo = (std::abs(curSolo - targetHz) < 1.0);
+        float kCx = 0.5f * (kr.left + kr.right);
+        D2D1_RECT_F sb = D2D1::RectF(kCx - 9.0f, kr.top + 51.5f, kCx + 9.0f, kr.top + 63.5f);
+        drawRoundedPanel(sb, 3.0f, isSolo ? brGoldGlow : brDarkSlot, isSolo ? brGoldLed : brAluminumDark, 0.9f);
+        drawText(L"S", sb, isSolo ? brGoldLed : brCosmicSage, true, true);
+    };
+    drawStripSoloBadge(L.knobEqLow,  40.0);
+    drawStripSoloBadge(L.knobEqMid,  2500.0);
+    drawStripSoloBadge(L.knobEqHigh, 14000.0);
 
     drawTactileButton(L.btnEqBypass, eq.isBypassed() ? L"BYP" : L"EQ", !eq.isBypassed(), brSkyLed, brSkyGlow);
     drawTactileButton(L.btnMono, L"MONO", bus.isMono(), brNeonPulsar, brNeonPulsarGlow);
@@ -922,6 +928,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
