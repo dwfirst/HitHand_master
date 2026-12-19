@@ -312,6 +312,11 @@ void ASIOHost::audioThreadLoop() {
                                     if (openPanelRequest.exchange(false, std::memory_order_acq_rel)) {
                                         drv->controlPanel();
                                     }
+                                    MSG asioMsg{};
+                                    while (PeekMessageW(&asioMsg, nullptr, 0, 0, PM_REMOVE)) {
+                                        TranslateMessage(&asioMsg);
+                                        DispatchMessageW(&asioMsg);
+                                    }
                                     Sleep(10);
                                 }
                                 drv->stop();
@@ -462,4 +467,5 @@ void ASIOHost::fallbackThreadLoop() {
 }
 
 }} // namespace HitHand::ASIO
+
 
