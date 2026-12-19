@@ -284,7 +284,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     const float pad = 8.0f;
     const float gap = 6.0f;
     const float toolbarH = 28.0f;
-    const float waveH = 146.0f;
+    const float waveH = 215.0f;
     const float telemH = 44.0f;
     const float waveBottom = pad + toolbarH + 4.0f + waveH;
     const float telemTop = waveBottom + 5.0f;
@@ -356,7 +356,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     float patchW = 76.0f;
     float modW = std::max(180.0f, cw - patchW - 6.0f);
     float modsTop = bodyTop + 6.0f + topRouteH + 6.0f;
-    float modGap = 6.0f;
+    float modGap = 4.0f;
     float modH = ((bodyBottom - modsTop) - 8.0f - modGap * 3.0f) / 4.0f;
 
     L.patchBayRect = D2D1::RectF(cx + modW + 6.0f, modsTop, cx + cw, bodyBottom - 8.0f);
@@ -374,7 +374,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
         float kAreaX = cx + 8.0f;
         float kAreaW = modW - 16.0f;
         float kw = kAreaW / 4.0f;
-        float ky = my + 18.0f;
+        float ky = my + 16.0f;
         for (int k = 0; k < 4; ++k) {
             L.rackKnobs[m * 4 + k] = D2D1::RectF(kAreaX + k * kw, ky, kAreaX + (k + 1) * kw, my + modH - 2.0f);
         }
@@ -653,7 +653,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
                 double grDb = byp ? 0.0 : rack.getBandGrDb(k);
                 int litLeds = std::clamp(static_cast<int>(std::llround((grDb / 6.0) * 6.0)), 0, 6);
                 float kCx = 0.5f * (L.rackKnobs[pid].left + L.rackKnobs[pid].right);
-                float ledY = L.rackKnobs[pid].bottom - 3.5f;
+                float ledY = L.rackKnobs[pid].top + 64.5f;
                 float spacing = 6.2f;
                 float startX = kCx - 2.5f * spacing;
                 for (int d = 0; d < 6; ++d) {
@@ -862,5 +862,6 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
