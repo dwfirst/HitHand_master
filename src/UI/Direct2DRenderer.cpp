@@ -219,7 +219,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     const auto& eq = bus.getEQ();
     const auto& fader = bus.getFader();
 
-    drawText(L"MASTER", D2D1::RectF(L.leftMaster.left, L.leftMaster.top + 4.0f, L.leftMaster.right, L.leftMaster.top + 22.0f), brDustyRose, true, true);
+    drawText(L"MASTER [EQ:WHEEL]", D2D1::RectF(L.leftMaster.left, L.leftMaster.top + 4.0f, L.leftMaster.right, L.leftMaster.top + 22.0f), brDustyRose, true, true);
 
     auto drawBtn = [&](const D2D1_RECT_F& r, const std::wstring& label, bool active, ID2D1SolidColorBrush* activeBr) {
         rt->FillRectangle(r, active ? activeBr : brDarkSlot);
@@ -241,6 +241,12 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
     drawBtn(L.btnMono, L"MONO", bus.isMono(), brNeonPulsar);
     drawBtn(L.btnDim, L"DIM", bus.isDim(), brHotScarlet);
 
+    for (int dbMark : { 0, -6, -12, -24, -40 }) {
+        float mNorm = static_cast<float>((dbMark - (-60.0)) / 66.0);
+        float mY = L.faderTrack.bottom - mNorm * (L.faderTrack.bottom - L.faderTrack.top);
+        rt->DrawLine(D2D1::Point2F(L.faderTrack.left - 6.0f, mY), D2D1::Point2F(L.faderTrack.left - 1.0f, mY), brCosmicSage, 1.0f);
+        rt->DrawLine(D2D1::Point2F(L.faderTrack.right + 1.0f, mY), D2D1::Point2F(L.faderTrack.right + 6.0f, mY), brCosmicSage, 1.0f);
+    }
     float trackCenterX = 0.5f * (L.faderTrack.left + L.faderTrack.right);
     rt->FillRectangle(D2D1::RectF(trackCenterX - 3.0f, L.faderTrack.top, trackCenterX + 3.0f, L.faderTrack.bottom), brDarkSlot);
     rt->DrawRectangle(L.faderTrack, brCosmicSage, 0.8f);
@@ -328,6 +334,11 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
         if (norm > 0.005f) {
             rt->FillRectangle(D2D1::RectF(bx + 2.0f, fillTop, bx + barW - 2.0f, meterBottom - 1.0f), barBrush);
         }
+        for (int mDb : { -3, -6, -12, -24, -40 }) {
+            float mNorm = static_cast<float>((mDb + 60.0) / 60.0);
+            float mY = meterBottom - mNorm * meterH;
+            rt->DrawLine(D2D1::Point2F(bx - 4.0f, mY), D2D1::Point2F(bx + barW + 4.0f, mY), brMatrixDark, 0.9f);
+        }
         drawText(chName, D2D1::RectF(bx - 6.0f, meterBottom + 2.0f, bx + barW + 6.0f, meterBottom + 18.0f), brCosmicSage, true, true);
     };
 
@@ -338,3 +349,4 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine) {
 }
 
 }} // namespace HitHand::UI
+
