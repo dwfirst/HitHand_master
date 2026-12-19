@@ -284,7 +284,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     const float pad = 8.0f;
     const float gap = 6.0f;
     const float toolbarH = 28.0f;
-    const float waveH = 265.0f;
+    const float waveH = 295.0f;
     const float telemH = 44.0f;
     const float waveBottom = pad + toolbarH + 4.0f + waveH;
     const float telemTop = waveBottom + 5.0f;
@@ -374,7 +374,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
         float kAreaX = cx + 8.0f;
         float kAreaW = modW - 16.0f;
         float kw = kAreaW / 4.0f;
-        float ky = my + 14.0f;
+        float headerH = 18.0f; float blockH = (m == 2) ? 58.0f : 50.0f; float ky = my + headerH + std::max(0.0f, ((modH - headerH) - blockH) * 0.5f);
         for (int k = 0; k < 4; ++k) {
             L.rackKnobs[m * 4 + k] = D2D1::RectF(kAreaX + k * kw, ky, kAreaX + (k + 1) * kw, my + modH - 2.0f);
         }
@@ -862,6 +862,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
 
 
 
