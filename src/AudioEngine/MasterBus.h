@@ -44,6 +44,11 @@ public:
     double getPeakSide() const { return peakSide.load(std::memory_order_relaxed); }
     double getCorrelation() const { return correlation.load(std::memory_order_relaxed); }
 
+    double getRmsDb() const { return rmsDb.load(std::memory_order_relaxed); }
+    double getLufs() const { return lufsDb.load(std::memory_order_relaxed); }
+    double getPunchDb() const { return punchDb.load(std::memory_order_relaxed); }
+    double getEnergyPct() const { return energyPct.load(std::memory_order_relaxed); }
+
 private:
     struct CalBiquad {
         double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
@@ -58,6 +63,7 @@ private:
     };
 
     void updateMr4Filters(double sr);
+    void updateKWeighting(double sr);
 
     double currentSampleRate = 48000.0;
     DSP::EQ3Band eq;
@@ -68,12 +74,20 @@ private:
     std::atomic<bool> mr4Cal{false};
     std::array<CalBiquad, 5> calL{};
     std::array<CalBiquad, 5> calR{};
+    CalBiquad kwShelfL{}, kwShelfR{}, kwHpfL{}, kwHpfR{};
 
     std::atomic<double> peakLeft{0.0};
     std::atomic<double> peakRight{0.0};
     std::atomic<double> peakMid{0.0};
     std::atomic<double> peakSide{0.0};
     std::atomic<double> correlation{1.0};
+
+    std::atomic<double> rmsDb{-60.0};
+    std::atomic<double> lufsDb{-60.0};
+    std::atomic<double> punchDb{0.0};
+    std::atomic<double> energyPct{0.0};
+    double smoothKwPower = 1e-9;
+    double smoothRmsPower = 1e-9;
 };
 
 }} // namespace HitHand::Master

@@ -12,11 +12,11 @@ namespace HitHand { namespace UI {
 struct ConsoleLayout {
     D2D1_RECT_F topToolbar{};
     D2D1_RECT_F topWaveform{};
+    D2D1_RECT_F telemetryCards[4]{}; // LOUDNESS, ENERGY, PUNCH, LUFS PLATFORMS
     D2D1_RECT_F leftMaster{};
     D2D1_RECT_F centerConsole{};
     D2D1_RECT_F rightAnalyzers{};
 
-    // Top Editing Toolbar (Icon buttons)
     D2D1_RECT_F toolSel{};
     D2D1_RECT_F toolSplit{};
     D2D1_RECT_F toolTrim{};
@@ -24,7 +24,6 @@ struct ConsoleLayout {
     D2D1_RECT_F toolFadeOut{};
     D2D1_RECT_F toolUndo{};
 
-    // Left SSL Master Strip
     D2D1_RECT_F btnPlay{};
     D2D1_RECT_F btnStop{};
     D2D1_RECT_F knobEqLow{};
@@ -36,11 +35,16 @@ struct ConsoleLayout {
     D2D1_RECT_F btnMr4Cal{};
     D2D1_RECT_F faderTrack{};
 
-    // Center 4 Analog Modules + Top Routing Switches + 16 Knobs
-    D2D1_RECT_F routeToggles[3]{}; // Top bar: 0=M/S<->EQ, 1=COMP<->MANLEY, 2=LINK<->M/S LIM
+    D2D1_RECT_F routeToggles[3]{};
     D2D1_RECT_F modPanels[4]{};
     D2D1_RECT_F modBypassBtns[4]{};
     D2D1_RECT_F rackKnobs[16]{};
+
+    // Reason-style Sequential Patchbay (Right side of Center Console)
+    D2D1_RECT_F patchBayRect{};
+    D2D1_RECT_F patchMasterIn{};
+    D2D1_RECT_F patchModJacks[4]{};
+    D2D1_RECT_F patchMasterOut{};
 };
 
 class Direct2DRenderer {
@@ -64,7 +68,8 @@ private:
     void drawTactileButton(const D2D1_RECT_F& r, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
     void drawToolIconButton(const D2D1_RECT_F& r, int toolId, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
     void drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& label, const std::wstring& valStr, double norm, bool bipolar, bool bypassed, ID2D1SolidColorBrush* ledBrush, ID2D1SolidColorBrush* glowBrush);
-    void drawLedPath(const std::vector<D2D_POINT_2F>& pts, ID2D1SolidColorBrush* onBrush, ID2D1SolidColorBrush* glowBrush, bool reverseFlow);
+    void drawPatchJack(D2D_POINT_2F c, bool connected, ID2D1SolidColorBrush* ringBrush);
+    void drawPatchCable(D2D_POINT_2F p1, D2D_POINT_2F p2, float sagX, ID2D1SolidColorBrush* cableBrush);
 
     HWND targetHwnd = nullptr;
     ID2D1Factory* factory = nullptr;
@@ -101,17 +106,14 @@ private:
     ID2D1SolidColorBrush* brAluminumLight = nullptr;
     ID2D1SolidColorBrush* brAluminumMid = nullptr;
     ID2D1SolidColorBrush* brAluminumDark = nullptr;
-    ID2D1SolidColorBrush* brShadowDeep = nullptr;
     ID2D1SolidColorBrush* brDarkSlot = nullptr;
+    ID2D1SolidColorBrush* brShadowDeep = nullptr;
 
     std::vector<float> cachedMin;
     std::vector<float> cachedMax;
     size_t cachedFrames = 0;
     uint32_t cachedRevision = 0;
     std::array<float, 36> peakHoldBars{};
-    uint32_t animTick = 0;
 };
 
 }} // namespace HitHand::UI
-
-

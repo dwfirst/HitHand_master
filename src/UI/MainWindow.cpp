@@ -369,7 +369,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     }
 
     for (int m = 0; m < 4; ++m) {
-        if (!rightButton && ptInRectF(fx, fy, L.modBypassBtns[m])) {
+        if (!rightButton && (ptInRectF(fx, fy, L.modBypassBtns[m]) || ptInRectF(fx, fy, L.patchModJacks[m]))) {
             rack.setModuleBypass(m, !rack.isModuleBypassed(m));
             return;
         }
@@ -504,5 +504,6 @@ void MainWindow::saveWavDialog() {
 }
 
 }} // namespace HitHand::UI
+
 
 

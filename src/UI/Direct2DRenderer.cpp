@@ -60,7 +60,6 @@ bool Direct2DRenderer::createDeviceResources() {
         D2D1::HwndRenderTargetProperties(targetHwnd, size),
         &rt))) return false;
 
-    // Deepened Dark Cinema Chassis + Brushed Aluminum Metallic Accents
     rt->CreateSolidColorBrush(hexColor(0x0D131A), &brChassisBg);
     rt->CreateSolidColorBrush(hexColor(0x16202B), &brDeepSpace);
     rt->CreateSolidColorBrush(hexColor(0x1E2B38), &brPanelTop);
@@ -147,12 +146,43 @@ void Direct2DRenderer::drawRoundedPanel(const D2D1_RECT_F& r, float radius, ID2D
 }
 
 void Direct2DRenderer::drawTactileButton(const D2D1_RECT_F& r, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush) {
-    // Deep cast shadow + machined aluminum bevel edge
     drawRoundedPanel(D2D1::RectF(r.left + 1.0f, r.top + 2.5f, r.right + 1.0f, r.bottom + 2.5f), 5.0f, brShadowDeep, nullptr);
     drawRoundedPanel(r, 5.0f, active ? glowBrush : brAluminumDark, active ? accentBrush : brAluminumMid, active ? 1.4f : 0.9f);
     drawRoundedPanel(D2D1::RectF(r.left + 1.2f, r.top + 1.2f, r.right - 1.2f, r.bottom - 1.2f), 4.0f, active ? glowBrush : brPanelTop, nullptr);
     rt->DrawLine(D2D1::Point2F(r.left + 4.0f, r.top + 1.0f), D2D1::Point2F(r.right - 4.0f, r.top + 1.0f), active ? accentBrush : brAluminumLight, 0.8f);
     drawText(label, r, active ? accentBrush : brAluminumLight, true, true);
+}
+
+void Direct2DRenderer::drawPatchJack(D2D_POINT_2F c, bool connected, ID2D1SolidColorBrush* ringBrush) {
+    // Reason-style 1/4" Aluminum Threaded Jack Socket
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(c.x + 1.0f, c.y + 1.5f), 7.5f, 7.5f), brShadowDeep);
+    rt->FillEllipse(D2D1::Ellipse(c, 7.2f, 7.2f), brAluminumMid);
+    rt->DrawEllipse(D2D1::Ellipse(c, 7.2f, 7.2f), connected ? ringBrush : brAluminumDark, 1.3f);
+    rt->FillEllipse(D2D1::Ellipse(c, 4.0f, 4.0f), brDarkSlot);
+    if (connected) {
+        rt->FillEllipse(D2D1::Ellipse(c, 2.6f, 2.6f), ringBrush);
+    }
+}
+
+void Direct2DRenderer::drawPatchCable(D2D_POINT_2F p1, D2D_POINT_2F p2, float sagX, ID2D1SolidColorBrush* cableBrush) {
+    // Smooth Bezier studio patch cable without intersections
+    ID2D1PathGeometry* geo = nullptr;
+    if (FAILED(factory->CreatePathGeometry(&geo))) return;
+    ID2D1GeometrySink* sink = nullptr;
+    if (SUCCEEDED(geo->Open(&sink))) {
+        sink->BeginFigure(p1, D2D1_FIGURE_BEGIN_HOLLOW);
+        D2D1_BEZIER_SEGMENT seg{};
+        seg.point1 = D2D1::Point2F(p1.x + sagX, p1.y + (p2.y - p1.y) * 0.25f);
+        seg.point2 = D2D1::Point2F(p2.x + sagX, p1.y + (p2.y - p1.y) * 0.75f);
+        seg.point3 = p2;
+        sink->AddBezier(seg);
+        sink->EndFigure(D2D1_FIGURE_END_OPEN);
+        sink->Close();
+        sink->Release();
+    }
+    rt->DrawGeometry(geo, brShadowDeep, 4.2f);
+    rt->DrawGeometry(geo, cableBrush, 2.4f);
+    geo->Release();
 }
 
 void Direct2DRenderer::drawToolIconButton(const D2D1_RECT_F& r, int toolId, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush) {
@@ -195,35 +225,6 @@ void Direct2DRenderer::drawToolIconButton(const D2D1_RECT_F& r, int toolId, cons
         rt->DrawLine(D2D1::Point2F(cx + 4.0f, cy + 4.0f), D2D1::Point2F(cx - 2.0f, cy + 4.0f), ink, 1.5f);
         rt->DrawLine(D2D1::Point2F(cx - 5.0f, cy - 2.0f), D2D1::Point2F(cx - 1.5f, cy - 5.0f), ink, 1.5f);
         rt->DrawLine(D2D1::Point2F(cx - 5.0f, cy - 2.0f), D2D1::Point2F(cx - 1.5f, cy + 1.0f), ink, 1.5f);
-    }
-}
-
-void Direct2DRenderer::drawLedPath(const std::vector<D2D_POINT_2F>& pts, ID2D1SolidColorBrush* onBrush, ID2D1SolidColorBrush* glowBrush, bool reverseFlow) {
-    if (pts.size() < 2) return;
-    int phase = static_cast<int>((animTick / 6) % 4);
-    int dotIndex = 0;
-
-    for (size_t seg = 0; seg + 1 < pts.size(); ++seg) {
-        D2D_POINT_2F a = pts[seg];
-        D2D_POINT_2F b = pts[seg + 1];
-        float dx = b.x - a.x;
-        float dy = b.y - a.y;
-        float dist = std::hypot(dx, dy);
-        int steps = std::max(1, static_cast<int>(dist / 4.2f));
-        for (int s = 0; s < steps; ++s) {
-            float t = static_cast<float>(s) / static_cast<float>(steps);
-            float px = a.x + dx * t;
-            float py = a.y + dy * t;
-            int idx = reverseFlow ? (1000 - dotIndex) : dotIndex;
-            bool lit = ((idx % 4) == phase);
-            if (lit) {
-                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), 2.8f, 2.8f), glowBrush);
-                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), 1.45f, 1.45f), onBrush);
-            } else {
-                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, py), 1.1f, 1.1f), brDarkSlot);
-            }
-            ++dotIndex;
-        }
     }
 }
 
@@ -283,13 +284,23 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     const float pad = 8.0f;
     const float gap = 6.0f;
     const float toolbarH = 28.0f;
-    const float waveH = 186.0f;
-    const float topTotal = pad + toolbarH + 4.0f + waveH;
+    const float waveH = 146.0f;
+    const float telemH = 44.0f;
+    const float waveBottom = pad + toolbarH + 4.0f + waveH;
+    const float telemTop = waveBottom + 5.0f;
+    const float topTotal = telemTop + telemH;
     const float leftW = 166.0f;
     const float rightW = 316.0f;
 
     L.topToolbar = D2D1::RectF(pad, pad, w - pad, pad + toolbarH);
-    L.topWaveform = D2D1::RectF(pad, pad + toolbarH + 4.0f, w - pad, topTotal);
+    L.topWaveform = D2D1::RectF(pad, pad + toolbarH + 4.0f, w - pad, waveBottom);
+
+    float cardGap = 6.0f;
+    float cardW = ((w - 2.0f * pad) - 3.0f * cardGap) / 4.0f;
+    for (int i = 0; i < 4; ++i) {
+        float cx0 = pad + i * (cardW + cardGap);
+        L.telemetryCards[i] = D2D1::RectF(cx0, telemTop, cx0 + cardW, topTotal);
+    }
 
     float tx = L.topToolbar.left + 126.0f;
     float th = toolbarH - 4.0f;
@@ -305,7 +316,7 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     float bodyBottom = std::max(bodyTop + 280.0f, h - pad);
 
     L.leftMaster = D2D1::RectF(pad, bodyTop, pad + leftW, bodyBottom);
-    float rightStart = std::max(L.leftMaster.right + gap + 360.0f, w - pad - rightW);
+    float rightStart = std::max(L.leftMaster.right + gap + 370.0f, w - pad - rightW);
     L.rightAnalyzers = D2D1::RectF(rightStart, bodyTop, w - pad, bodyBottom);
     L.centerConsole = D2D1::RectF(L.leftMaster.right + gap, bodyTop, L.rightAnalyzers.left - gap, bodyBottom);
 
@@ -342,16 +353,23 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
         L.routeToggles[r] = D2D1::RectF(cx + r * (rBtnW + 6.0f), bodyTop + 6.0f, cx + r * (rBtnW + 6.0f) + rBtnW, bodyTop + 6.0f + topRouteH);
     }
 
-    float ledCorridorW = 48.0f;
-    float modW = std::max(180.0f, cw - ledCorridorW - 6.0f);
+    float patchW = 76.0f;
+    float modW = std::max(180.0f, cw - patchW - 6.0f);
     float modsTop = bodyTop + 6.0f + topRouteH + 6.0f;
     float modGap = 6.0f;
     float modH = ((bodyBottom - modsTop) - 8.0f - modGap * 3.0f) / 4.0f;
+
+    L.patchBayRect = D2D1::RectF(cx + modW + 6.0f, modsTop, cx + cw, bodyBottom - 8.0f);
+    float pMidX = 0.5f * (L.patchBayRect.left + L.patchBayRect.right);
+    L.patchMasterIn  = D2D1::RectF(pMidX - 16.0f, L.patchBayRect.top + 14.0f, pMidX + 16.0f, L.patchBayRect.top + 38.0f);
+    L.patchMasterOut = D2D1::RectF(pMidX - 16.0f, L.patchBayRect.bottom - 38.0f, pMidX + 16.0f, L.patchBayRect.bottom - 14.0f);
 
     for (int m = 0; m < 4; ++m) {
         float my = modsTop + m * (modH + modGap);
         L.modPanels[m] = D2D1::RectF(cx, my, cx + modW, my + modH);
         L.modBypassBtns[m] = D2D1::RectF(cx + modW - 38.0f, my + 4.0f, cx + modW - 6.0f, my + 18.0f);
+        float ym = my + modH * 0.5f;
+        L.patchModJacks[m] = D2D1::RectF(pMidX - 16.0f, ym - 12.0f, pMidX + 16.0f, ym + 12.0f);
 
         float kAreaX = cx + 8.0f;
         float kAreaW = modW - 16.0f;
@@ -367,7 +385,6 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
 
 void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm) {
     if (!createDeviceResources()) return;
-    ++animTick;
 
     D2D1_SIZE_F sz = rt->GetSize();
     ConsoleLayout L = computeLayout(sz.width, sz.height);
@@ -375,7 +392,6 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     rt->BeginDraw();
     rt->Clear(hexColor(0x0D131A));
 
-    // Cast Shadows + Brushed Metallic Module Bezels
     auto drawMetalModule = [&](const D2D1_RECT_F& r, float rad, ID2D1SolidColorBrush* fill, ID2D1SolidColorBrush* border) {
         drawRoundedPanel(D2D1::RectF(r.left + 1.5f, r.top + 3.0f, r.right + 1.5f, r.bottom + 3.0f), rad, brShadowDeep, nullptr);
         drawRoundedPanel(r, rad, fill, border, 1.0f);
@@ -388,7 +404,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     drawMetalModule(L.centerConsole, 8.0f, brDeepSpace, brLilacHighlight);
     drawMetalModule(L.rightAnalyzers, 8.0f, brSwampBg, brMatrixGreen);
 
-    // Top Editing Toolbar with Vector Icons
+    // Top Editing Toolbar with Vector Icons + Labels
     drawText(L"HITHAND MASTER", D2D1::RectF(L.topToolbar.left + 10.0f, L.topToolbar.top, L.topToolbar.left + 124.0f, L.topToolbar.bottom), brDustyRose, false, true);
     drawToolIconButton(L.toolSel,     0, L"SEL",      activeTool == 0, brSkyLed,     brSkyGlow);
     drawToolIconButton(L.toolSplit,   1, L"SPLIT",    activeTool == 1, brNeonPulsar, brNeonPulsarGlow);
@@ -402,11 +418,11 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
              D2D1::RectF(L.toolUndo.right + 12.0f, L.topToolbar.top, L.topToolbar.right - 10.0f, L.topToolbar.bottom),
              brCosmicSage, false, true);
 
-    // Extra-Wide Multi-Color Dynamic Waveform
+    // Wide Multi-Color Dynamic Waveform
     float wfLeft = L.topWaveform.left + 10.0f;
     float wfRight = L.topWaveform.right - 10.0f;
     float wfTop = L.topWaveform.top + 8.0f;
-    float wfBottom = L.topWaveform.bottom - 8.0f;
+    float wfBottom = L.topWaveform.bottom - 18.0f;
     float wfMidY = 0.5f * (wfTop + wfBottom);
     float wfHalfH = 0.46f * (wfBottom - wfTop);
 
@@ -453,12 +469,10 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         float spX = wfLeft + (static_cast<float>(spFrame) / totalFrames) * (wfRight - wfLeft);
         rt->DrawLine(D2D1::Point2F(spX, wfTop), D2D1::Point2F(spX, wfBottom), brNeonPulsar, 1.6f);
     }
-
     if (hoverWaveNorm >= 0.0f && hoverWaveNorm <= 1.0f && totalFrames > 0) {
         float hx = wfLeft + hoverWaveNorm * (wfRight - wfLeft);
         rt->DrawLine(D2D1::Point2F(hx, wfTop), D2D1::Point2F(hx, wfBottom), (activeTool == 1) ? brNeonPulsar : brSkyLed, 1.2f);
     }
-
     if (totalFrames > 0) {
         float ratio = static_cast<float>(engine.getPlayhead()) / static_cast<float>(totalFrames);
         float curX = wfLeft + ratio * (wfRight - wfLeft);
@@ -468,19 +482,58 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     const wchar_t* hintText = (activeTool == 1)
         ? L"MODE: SPLIT (Click wave to cut)  |  TRIM / FADE applies to selection  |  Ctrl+Z: Undo"
         : L"MODE: SELECT (Click = Seek, Drag = Select Region)  |  TRIM / FADE / Ctrl+Z";
-    drawText(hintText, D2D1::RectF(wfLeft + 4.0f, wfBottom - 16.0f, wfRight - 4.0f, wfBottom), brCosmicSage, false, true);
+    drawText(hintText, D2D1::RectF(wfLeft + 4.0f, L.topWaveform.bottom - 17.0f, wfRight - 4.0f, L.topWaveform.bottom - 1.0f), brCosmicSage, false, true);
 
-    // Left Console Master Strip
+    // 4 Digital Mastering Telemetry Screens under the Audio Track
     const auto& bus = engine.getMasterBus();
     const auto& eq = bus.getEQ();
     const auto& fader = bus.getFader();
     const auto& rack = bus.getRack();
 
+    double peakMaxLin = std::max(bus.getPeakLeft(), bus.getPeakRight());
+    double peakDb = (peakMaxLin > 1e-9) ? 20.0 * std::log10(peakMaxLin) : -60.0;
+    double rmsVal = bus.getRmsDb();
+    double energyVal = bus.getEnergyPct();
+    double punchVal = bus.getPunchDb();
+    double lufsVal = bus.getLufs();
+
+    wchar_t buf[256];
+    // Card 0: LOUDNESS (TRUE PEAK / RMS)
+    drawMetalModule(L.telemetryCards[0], 6.0f, brDeepSpace, peakDb > 0.0 ? brHotScarlet : brSkyLed);
+    drawText(L"LOUDNESS // PEAK & RMS", D2D1::RectF(L.telemetryCards[0].left + 8.0f, L.telemetryCards[0].top + 3.0f, L.telemetryCards[0].right - 8.0f, L.telemetryCards[0].top + 17.0f), brCosmicSage, false, true);
+    swprintf_s(buf, L"PEAK %+.1f dB  |  RMS %.1f dB", peakDb, rmsVal);
+    drawText(buf, D2D1::RectF(L.telemetryCards[0].left + 8.0f, L.telemetryCards[0].top + 19.0f, L.telemetryCards[0].right - 8.0f, L.telemetryCards[0].bottom - 3.0f),
+             peakDb > 0.0 ? brHotScarlet : (peakDb > -3.0 ? brOrangeWarn : brSkyLed), false, false);
+
+    // Card 1: ENERGY DENSITY
+    drawMetalModule(L.telemetryCards[1], 6.0f, brDeepSpace, brGoldLed);
+    drawText(L"ENERGY // TRACK DENSITY", D2D1::RectF(L.telemetryCards[1].left + 8.0f, L.telemetryCards[1].top + 3.0f, L.telemetryCards[1].right - 8.0f, L.telemetryCards[1].top + 17.0f), brCosmicSage, false, true);
+    swprintf_s(buf, L"%.0f%%  (%s)", energyVal, energyVal > 75.0 ? L"HIGH DRIVE" : (energyVal > 40.0 ? L"BALANCED" : L"DYNAMIC"));
+    drawText(buf, D2D1::RectF(L.telemetryCards[1].left + 8.0f, L.telemetryCards[1].top + 19.0f, L.telemetryCards[1].right - 8.0f, L.telemetryCards[1].bottom - 3.0f), brGoldLed, false, false);
+
+    // Card 2: PUNCH / CREST FACTOR
+    drawMetalModule(L.telemetryCards[2], 6.0f, brDeepSpace, brNeonPulsar);
+    drawText(L"PUNCH // TRANSIENT CREST", D2D1::RectF(L.telemetryCards[2].left + 8.0f, L.telemetryCards[2].top + 3.0f, L.telemetryCards[2].right - 8.0f, L.telemetryCards[2].top + 17.0f), brCosmicSage, false, true);
+    swprintf_s(buf, L"%.1f dB  (%s)", punchVal, punchVal < 6.5 ? L"BRICKWALL" : (punchVal < 11.5 ? L"PUNCHY" : L"OPEN"));
+    drawText(buf, D2D1::RectF(L.telemetryCards[2].left + 8.0f, L.telemetryCards[2].top + 19.0f, L.telemetryCards[2].right - 8.0f, L.telemetryCards[2].bottom - 3.0f), brNeonPulsar, false, false);
+
+    // Card 3: LUFS FOR STREAMING PLATFORMS
+    const wchar_t* platTag = L"QUIET / MASTER";
+    if (lufsVal >= -9.5) platTag = L"CLUB / EDM -8";
+    else if (lufsVal >= -12.5) platTag = L"APPLE / TIDAL -11";
+    else if (lufsVal >= -15.5) platTag = L"SPOTIFY / YT -14";
+    else if (lufsVal >= -18.5) platTag = L"BROADCAST -16";
+    drawMetalModule(L.telemetryCards[3], 6.0f, brDeepSpace, brAcidNeon);
+    drawText(L"LUFS (BS.1770) // PLATFORMS", D2D1::RectF(L.telemetryCards[3].left + 8.0f, L.telemetryCards[3].top + 3.0f, L.telemetryCards[3].right - 8.0f, L.telemetryCards[3].top + 17.0f), brCosmicSage, false, true);
+    swprintf_s(buf, L"%.1f LUFS  [%s]", lufsVal, platTag);
+    drawText(buf, D2D1::RectF(L.telemetryCards[3].left + 8.0f, L.telemetryCards[3].top + 19.0f, L.telemetryCards[3].right - 8.0f, L.telemetryCards[3].bottom - 3.0f),
+             lufsVal > -7.5 ? brOrangeWarn : brAcidNeon, false, false);
+
+    // Left Console Master Strip
     drawText(L"CONSOLE // MASTER STRIP", D2D1::RectF(L.leftMaster.left, L.leftMaster.top + 3.0f, L.leftMaster.right, L.leftMaster.top + 19.0f), brDustyRose, true, true);
     drawTactileButton(L.btnPlay, engine.isPlaying() ? L"PAUSE" : L"PLAY", engine.isPlaying(), brAcidNeon, brAcidGlow);
     drawTactileButton(L.btnStop, L"STOP", false, brHotScarlet, brNeonPulsarGlow);
 
-    wchar_t buf[256];
     swprintf_s(buf, L"%+.1f", eq.getLowGain());
     drawRotaryKnob(L.knobEqLow, L"LOW", buf, (eq.getLowGain() + 6.0) / 12.0, true, eq.isBypassed(), brVioletLed, brVioletGlow);
     swprintf_s(buf, L"%+.1f", eq.getMidGain());
@@ -536,7 +589,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     swprintf_s(buf, L"%+.1f dB", volDb);
     drawText(buf, D2D1::RectF(L.leftMaster.left, L.faderTrack.bottom + 3.0f, L.leftMaster.right, L.leftMaster.bottom - 2.0f), brDustyRose, true, true);
 
-    // Top Routing Switches + 4 Analog Mastering Modules with Metallic Bevels & Shadows
+    // Top Routing Switches + 4 Analog Mastering Modules
     bool r0 = rack.isRouteMsAfterEq();
     bool r1 = rack.isRouteSatBeforeComp();
     bool r2 = rack.isRouteMsLimLink();
@@ -590,62 +643,47 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
         }
     }
 
-    // 4 Clean Equal Vertical LED Rails + Horizontal Taps to Each Module
-    float railStartX = L.modPanels[0].right + 10.0f;
-    float railTop = L.modPanels[0].top + 14.0f;
-    float railBot = L.modPanels[3].bottom - 14.0f;
-    ID2D1SolidColorBrush* railBrush[4] = {
-        r0 ? brVioletLed : brSkyLed,
-        r0 ? brSkyLed    : brVioletLed,
-        r1 ? brNeonPulsar : brGoldLed,
-        r1 ? brGoldLed    : brNeonPulsar
-    };
-    ID2D1SolidColorBrush* railGlow[4] = {
-        r0 ? brVioletGlow : brSkyGlow,
-        r0 ? brSkyGlow    : brVioletGlow,
-        r1 ? brNeonPulsarGlow : brGoldGlow,
-        r1 ? brGoldGlow       : brNeonPulsarGlow
-    };
-    bool railRev[4] = { r0, r0, r1, r1 };
+    // Reason-style Sequential Patchbay (Right side of Center Console — strict sequential order, zero crossing)
+    drawRoundedPanel(D2D1::RectF(L.patchBayRect.left + 1.5f, L.patchBayRect.top + 2.5f, L.patchBayRect.right + 1.5f, L.patchBayRect.bottom + 2.5f), 6.0f, brShadowDeep, nullptr);
+    drawRoundedPanel(L.patchBayRect, 6.0f, brDarkSlot, brAluminumDark, 1.0f);
 
-    float yMod[4] = {
-        0.5f * (L.modPanels[0].top + L.modPanels[0].bottom),
-        0.5f * (L.modPanels[1].top + L.modPanels[1].bottom),
-        0.5f * (L.modPanels[2].top + L.modPanels[2].bottom),
-        0.5f * (L.modPanels[3].top + L.modPanels[3].bottom)
-    };
+    float pMidX = 0.5f * (L.patchBayRect.left + L.patchBayRect.right);
+    D2D_POINT_2F ptIn  = D2D1::Point2F(pMidX, 0.5f * (L.patchMasterIn.top + L.patchMasterIn.bottom));
+    D2D_POINT_2F ptOut = D2D1::Point2F(pMidX, 0.5f * (L.patchMasterOut.top + L.patchMasterOut.bottom));
 
-    for (int i = 0; i < 4; ++i) {
-        float rx = railStartX + i * 10.0f;
-        float ym = yMod[i];
+    drawText(L"MSTR IN", D2D1::RectF(L.patchBayRect.left, L.patchBayRect.top + 1.0f, L.patchBayRect.right, L.patchBayRect.top + 13.0f), brCosmicSage, true, true);
+    drawText(L"MSTR OUT", D2D1::RectF(L.patchBayRect.left, L.patchBayRect.bottom - 14.0f, L.patchBayRect.right, L.patchBayRect.bottom - 2.0f), brCosmicSage, true, true);
 
-        // Vertical rail broken cleanly around horizontal taps of other channels so every route is crystal clear
-        float curY = railTop;
-        for (int m = 0; m < 4; ++m) {
-            if (m > i) {
-                float gapTop = yMod[m] - 8.5f;
-                float gapBot = yMod[m] + 8.5f;
-                if (gapTop > curY + 4.0f) {
-                    drawLedPath({ { rx, curY }, { rx, gapTop } }, railBrush[i], railGlow[i], railRev[i]);
-                }
-                curY = gapBot;
-            }
+    drawPatchJack(ptIn, true, brAcidNeon);
+    drawPatchJack(ptOut, true, brAcidNeon);
+
+    int order[4] = { r0 ? 1 : 0, r0 ? 0 : 1, r1 ? 3 : 2, r1 ? 2 : 3 };
+    D2D_POINT_2F modJackPt[4]{};
+    bool modActive[4]{};
+    for (int m = 0; m < 4; ++m) {
+        modJackPt[m] = D2D1::Point2F(pMidX, 0.5f * (L.patchModJacks[m].top + L.patchModJacks[m].bottom));
+        modActive[m] = !rack.isModuleBypassed(m);
+        if (modActive[m]) {
+            rt->DrawLine(D2D1::Point2F(L.modPanels[m].right, modJackPt[m].y), D2D1::Point2F(modJackPt[m].x - 7.0f, modJackPt[m].y), modLed[m], 2.0f);
         }
-        if (railBot > curY + 4.0f) {
-            drawLedPath({ { rx, curY }, { rx, railBot } }, railBrush[i], railGlow[i], railRev[i]);
-        }
-
-        // Horizontal tap from vertical rail into module i
-        drawLedPath({ { L.modPanels[i].right + 5.0f, ym }, { rx, ym } }, railBrush[i], railGlow[i], railRev[i]);
-
-        // 2x Larger Input LED Port right on the edge of Module i in the exact color of its rail
-        float portX = L.modPanels[i].right - 1.0f;
-        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(portX, ym), 6.2f, 6.2f), railGlow[i]);
-        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(portX, ym), 3.6f, 3.6f), railBrush[i]);
-        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(portX, ym), 3.8f, 3.8f), brAluminumLight, 0.8f);
+        drawPatchJack(modJackPt[m], modActive[m], modLed[m]);
     }
 
-    // Right Retro Color Pixel Display: Unified Square-Pixel Grid across Spec, X-Y, Corr & 4 Level Meters
+    D2D_POINT_2F prevPt = ptIn;
+    ID2D1SolidColorBrush* prevBrush = brAcidNeon;
+    int cableIdx = 0;
+    for (int step = 0; step < 4; ++step) {
+        int m = order[step];
+        if (!modActive[m]) continue;
+        float sag = ((cableIdx % 2) == 0) ? 16.0f : -16.0f;
+        drawPatchCable(prevPt, modJackPt[m], sag, prevBrush);
+        prevPt = modJackPt[m];
+        prevBrush = modLed[m];
+        ++cableIdx;
+    }
+    drawPatchCable(prevPt, ptOut, ((cableIdx % 2) == 0) ? 16.0f : -16.0f, prevBrush);
+
+    // Right Retro Color Pixel Display
     float ax = L.rightAnalyzers.left + 10.0f;
     float aw = (L.rightAnalyzers.right - L.rightAnalyzers.left) - 20.0f;
     float ay = L.rightAnalyzers.top + 6.0f;
@@ -739,7 +777,6 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     }
     ay += 11.0f;
 
-    // Unified Square-Pixel Matrix Level Meters (CH L, CH R, MID, SIDE)
     float meterBottom = std::max(ay + 56.0f, L.rightAnalyzers.bottom - 20.0f);
     float meterH = meterBottom - ay;
     float pxSize = 3.6f;
@@ -785,5 +822,3 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
-
-

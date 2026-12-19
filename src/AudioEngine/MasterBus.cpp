@@ -39,15 +39,25 @@ void makeHighShelf(double sr, double freq, double gainDb, double slope, T& bq) {
     bq.a1 = (2.0 * ((A - 1.0) - (A + 1.0) * cosW)) / a0;
     bq.a2 = ((A + 1.0) - (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
 }
+
+template <typename T>
+void makeHighPass(double sr, double freq, double q, T& bq) {
+    double w0 = 2.0 * M_PI * std::clamp(freq, 10.0, sr * 0.45) / sr;
+    double cosW = std::cos(w0);
+    double sinW = std::sin(w0);
+    double alpha = sinW / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    bq.b0 = ((1.0 + cosW) * 0.5) / a0;
+    bq.b1 = (-(1.0 + cosW)) / a0;
+    bq.b2 = ((1.0 + cosW) * 0.5) / a0;
+    bq.a1 = (-2.0 * cosW) / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+}
 } // namespace
 
-MasterBus::MasterBus() {
-    setSampleRate(48000.0);
-}
+MasterBus::MasterBus() { setSampleRate(48000.0); }
 
-void MasterBus::init(const Config& cfg) {
-    setSampleRate(cfg.sampleRate);
-}
+void MasterBus::init(const Config& cfg) { setSampleRate(cfg.sampleRate); }
 
 void MasterBus::updateMr4Filters(double sr) {
     makePeak(sr, 52.0,    +3.2, 1.4, calL[0]);
@@ -55,11 +65,18 @@ void MasterBus::updateMr4Filters(double sr) {
     makePeak(sr, 3050.0,  +2.6, 2.4, calL[2]);
     makePeak(sr, 5500.0,  -1.5, 2.8, calL[3]);
     makeHighShelf(sr, 11800.0, -2.2, 0.75, calL[4]);
-
     for (size_t i = 0; i < 5; ++i) {
         calL[i].reset();
         calR[i] = calL[i];
     }
+}
+
+void MasterBus::updateKWeighting(double sr) {
+    // ITU-R BS.1770 K-Weighting Pre-Filter (+4dB High Shelf @ 1681Hz + 38Hz High-Pass)
+    makeHighShelf(sr, 1681.97, 4.0, 0.707, kwShelfL);
+    makeHighPass(sr, 38.13, 0.50, kwHpfL);
+    kwShelfL.reset(); kwHpfL.reset();
+    kwShelfR = kwShelfL; kwHpfR = kwHpfL;
 }
 
 void MasterBus::setSampleRate(double sr) {
@@ -67,6 +84,7 @@ void MasterBus::setSampleRate(double sr) {
     eq.reset();
     rack.setSampleRate(currentSampleRate);
     updateMr4Filters(currentSampleRate);
+    updateKWeighting(currentSampleRate);
 }
 
 void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
@@ -82,6 +100,7 @@ void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
 
     double maxL = 0.0, maxR = 0.0, maxMid = 0.0, maxSide = 0.0;
     double sumLR = 0.0, sumL2 = 0.0, sumR2 = 0.0;
+    double blockSq = 0.0, blockKwSq = 0.0;
 
     for (uint32_t i = 0; i < frames; ++i) {
         double l = left[i] * gain;
@@ -91,6 +110,13 @@ void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
             l = m;
             r = m;
         }
+
+        // Measure pre-calibration true master telemetry (RMS, LUFS, Punch, Energy)
+        blockSq += 0.5 * (l * l + r * r);
+        double kwL = kwHpfL.process(kwShelfL.process(l));
+        double kwR = kwHpfR.process(kwShelfR.process(r));
+        blockKwSq += (kwL * kwL + kwR * kwR);
+
         if (isCal) {
             for (size_t f = 0; f < 5; ++f) {
                 l = calL[f].process(l);
@@ -127,6 +153,23 @@ void MasterBus::processStereo(double* left, double* right, uint32_t frames) {
     double corr = (denom > 1e-18) ? std::clamp(sumLR / denom, -1.0, 1.0) : 1.0;
     double prevC = correlation.load(std::memory_order_relaxed);
     correlation.store(prevC * 0.8 + corr * 0.2, std::memory_order_relaxed);
+
+    double meanSq = blockSq / static_cast<double>(frames);
+    double meanKw = blockKwSq / static_cast<double>(frames);
+    smoothRmsPower = smoothRmsPower * 0.85 + meanSq * 0.15;
+    smoothKwPower  = smoothKwPower  * 0.92 + meanKw * 0.08;
+
+    double rmsVal = (smoothRmsPower > 1e-12) ? (10.0 * std::log10(smoothRmsPower)) : -60.0;
+    double lufsVal = (smoothKwPower > 1e-12) ? (-0.691 + 10.0 * std::log10(smoothKwPower)) : -60.0;
+    double peakMax = std::max(maxL, maxR);
+    double peakDbVal = (peakMax > 1e-9) ? (20.0 * std::log10(peakMax)) : -60.0;
+    double crest = std::clamp(peakDbVal - rmsVal, 0.0, 24.0);
+    double energy = std::clamp((rmsVal + 36.0) / 32.0 * 100.0, 0.0, 100.0);
+
+    rmsDb.store(rmsVal, std::memory_order_relaxed);
+    lufsDb.store(lufsVal, std::memory_order_relaxed);
+    punchDb.store(crest, std::memory_order_relaxed);
+    energyPct.store(energy, std::memory_order_relaxed);
 }
 
 }} // namespace HitHand::Master
