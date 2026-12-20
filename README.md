@@ -55,3 +55,11 @@ Copyright (c) 2026 **Dwane Kimbrough** (`dwfirst`). Source code released under t
 
 
 
+
+
+## Support the Project
+
+This software is free and open-source. To support ongoing development, you can send crypto donations via native networks:
+
+- **BTC (Bitcoin Mainnet):** `bc1qqy8h89ptfxsvnaxtzgjlj0rhdq8x4rph20m9he`
+- **ETH (Ethereum Mainnet):** `0x8cBbafc63B9462164229174467aC7735eA5FE870`
