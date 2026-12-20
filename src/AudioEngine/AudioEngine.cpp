@@ -729,7 +729,6 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
                 }
             }
             MFShutdown();
-        }
         exportProgress.store(ok ? 1.0f : 0.0f, std::memory_order_release);
         if (ok && onProgress) onProgress(1.0f);
         exportProgress.store(0.0f, std::memory_order_release);
