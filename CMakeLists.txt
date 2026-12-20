@@ -27,6 +27,10 @@ target_compile_definitions(HitHand_Master PRIVATE
     _USE_MATH_DEFINES
 )
 
+if(MSVC)
+    target_compile_options(HitHand_Master PRIVATE /W4 /permissive- /EHsc)
+endif()
+
 target_link_libraries(HitHand_Master PRIVATE
     d2d1
     dwrite
@@ -35,4 +39,8 @@ target_link_libraries(HitHand_Master PRIVATE
     uuid
     comdlg32
     shell32
+    mfplat
+    mfreadwrite
+    mfuuid
+    shlwapi
 )

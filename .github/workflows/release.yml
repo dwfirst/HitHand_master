@@ -1,0 +1,128 @@
+name: Windows x64 Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Version tag to create or update (for example v1.2.3)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure Release x64
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build HitHand Master
+        run: cmake --build build --config Release --parallel
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Package portable archive and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $versionTag = $env:GITHUB_REF_NAME
+          } else {
+            $versionTag = '${{ inputs.release_tag }}'
+          }
+          if ($versionTag -notmatch '^v[0-9A-Za-z][0-9A-Za-z._-]*$') {
+            throw "Invalid release tag: $versionTag"
+          }
+          $version = $versionTag.Substring(1)
+          $root = $PWD.Path
+          $dist = Join-Path $root 'dist'
+          $portable = Join-Path $dist 'portable'
+          New-Item -ItemType Directory -Force -Path $portable | Out-Null
+          Copy-Item (Join-Path $root 'build\Release\HitHand_Master.exe') $portable
+          Copy-Item (Join-Path $root 'README.md') $portable
+          Copy-Item (Join-Path $root 'LICENSE') $portable
+          Compress-Archive -Path (Join-Path $portable '*') -DestinationPath (Join-Path $dist 'HitHand_Master_Win64_Portable.zip') -Force
+
+          $iss = @"
+          #define AppVersion "$version"
+          #define ExePath "$root\build\Release\HitHand_Master.exe"
+          #define IconPath "$root\assets\HitHand.ico"
+          #define LicensePath "$root\LICENSE"
+          [Setup]
+          AppId={{A7B30518-0F3B-4A44-92D4-2B1CC30D45C1}
+          AppName=HitHand Master
+          AppVersion={#AppVersion}
+          AppPublisher=HitHand Audio
+          DefaultDirName={autopf}\HitHand Master
+          DefaultGroupName=HitHand Master
+          OutputDir=$dist
+          OutputBaseFilename=HitHand_Master_Setup
+          SetupIconFile={#IconPath}
+          UninstallDisplayIcon={app}\HitHand_Master.exe
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=admin
+          Compression=lzma
+          SolidCompression=yes
+          WizardStyle=modern
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
+          [Files]
+          Source: "{#ExePath}"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "{#LicensePath}"; DestDir: "{app}"; Flags: ignoreversion
+          [Icons]
+          Name: "{group}\HitHand Master"; Filename: "{app}\HitHand_Master.exe"
+          Name: "{autodesktop}\HitHand Master"; Filename: "{app}\HitHand_Master.exe"; Tasks: desktopicon
+          [Run]
+          Filename: "{app}\HitHand_Master.exe"; Description: "Launch HitHand Master"; Flags: postinstall nowait skipifsilent
+          "@
+          $issPath = Join-Path $env:RUNNER_TEMP 'HitHand_Master.iss'
+          Set-Content -Path $issPath -Value $iss -Encoding ASCII
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command ISCC.exe -ErrorAction Stop).Source
+          }
+          & $iscc $issPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+          } else {
+            $tag = $env:RELEASE_TAG
+          }
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag `
+              .\dist\HitHand_Master_Win64_Portable.zip `
+              .\dist\HitHand_Master_Setup.exe `
+              --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $tag `
+              .\dist\HitHand_Master_Win64_Portable.zip `
+              .\dist\HitHand_Master_Setup.exe `
+              --repo $env:GITHUB_REPOSITORY `
+              --title "HitHand Master $tag" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "GitHub Release operation failed with exit code $LASTEXITCODE"
+          }

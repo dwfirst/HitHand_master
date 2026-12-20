@@ -32,6 +32,7 @@ struct ConsoleLayout {
     D2D1_RECT_F knobEqLow{};
     D2D1_RECT_F knobEqMid{};
     D2D1_RECT_F knobEqHigh{};
+    D2D1_RECT_F stripSoloBtns[3]{};
     D2D1_RECT_F btnEqBypass{};
     D2D1_RECT_F btnMono{};
     D2D1_RECT_F btnDim{};
@@ -44,6 +45,7 @@ struct ConsoleLayout {
     D2D1_RECT_F modPanels[4]{};
     D2D1_RECT_F modBypassBtns[4]{};
     D2D1_RECT_F rackKnobs[18]{};
+    D2D1_RECT_F rackSoloBtns[18]{};
 
     // Reason-style Sequential Patchbay (Right side of Center Console)
     D2D1_RECT_F patchBayRect{};
@@ -69,7 +71,7 @@ private:
     void discardDeviceResources();
 
     void drawText(const std::wstring& text, const D2D1_RECT_F& rect, ID2D1SolidColorBrush* brush, bool center = true, bool smallFont = false);
-    void drawRoundedPanel(const D2D1_RECT_F& r, float radius, ID2D1SolidColorBrush* fill, ID2D1SolidColorBrush* border, float strokeW = 1.0f);
+    void drawRoundedPanel(const D2D1_RECT_F& r, float radius, ID2D1Brush* fill, ID2D1Brush* border, float strokeW = 1.0f);
     void drawTactileButton(const D2D1_RECT_F& r, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
     void drawToolIconButton(const D2D1_RECT_F& r, int toolId, const std::wstring& label, bool active, ID2D1SolidColorBrush* accentBrush, ID2D1SolidColorBrush* glowBrush);
     void drawRotaryKnob(const D2D1_RECT_F& r, const std::wstring& label, const std::wstring& valStr, double norm, bool bipolar, bool bypassed, ID2D1SolidColorBrush* ledBrush, ID2D1SolidColorBrush* glowBrush);
@@ -113,6 +115,15 @@ private:
     ID2D1SolidColorBrush* brAluminumDark = nullptr;
     ID2D1SolidColorBrush* brDarkSlot = nullptr;
     ID2D1SolidColorBrush* brShadowDeep = nullptr;
+    ID2D1SolidColorBrush* brButtonInactive = nullptr;
+    ID2D1SolidColorBrush* brButtonBorder = nullptr;
+    ID2D1SolidColorBrush* brButtonText = nullptr;
+    ID2D1SolidColorBrush* brLedSocket = nullptr;
+    ID2D1SolidColorBrush* brIndicator = nullptr;
+    ID2D1LinearGradientBrush* brGraphiteGradient = nullptr;
+    ID2D1LinearGradientBrush* brKnobSkirtGradient = nullptr;
+    ID2D1LinearGradientBrush* brKnobFaceGradient = nullptr;
+    ID2D1LinearGradientBrush* brFaderCapGradient = nullptr;
 
     std::vector<float> cachedMin;
     std::vector<float> cachedMax;
