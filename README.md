@@ -8,6 +8,8 @@
 [![Total Downloads](https://img.shields.io/github/downloads/dwfirst/HitHand_master/total?style=for-the-badge&color=blue)](https://github.com/dwfirst/HitHand_master/releases)
 [![Donate](https://img.shields.io/badge/Support-Crypto-F7931A?style=for-the-badge&logo=bitcoin&logoColor=white)](#support-the-project)
 
+![HitHand Master Studio Interface](assets/screenshot.png)
+
 ## Engineering Origin Story
 
 This workstation began with a simple goal: open a WAV sample, boost its gain slightly, and save it without launching a heavy DAW. Through dozens of iterations, it evolved into a complete 64-bit mastering environment:
