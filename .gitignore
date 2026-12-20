@@ -1,7 +1,6 @@
 build/
+.vs/
 *.user
 *.suo
-.vs/
-
-
+*.log
 MANUAL_RU.md
