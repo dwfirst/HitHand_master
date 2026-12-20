@@ -22,7 +22,7 @@ Built strictly in native C++17 against Windows `d2d1`, `dwrite`, `winmm`, `ole32
 
 ### 1. Waveform Editor & Acoustic Generators
 - **Non-Destructive Zoom & Navigation:** Cursor-anchored mouse-wheel zoom (`1.0x - 32.0x`) with horizontal panning (`Shift + Wheel`).
-- **Sample Editing Tools:** Region selection (`SEL`), visual razor (`SPLIT`), `TRIM`, `FADE IN`, `FADE OUT`, and a 20-step `Ctrl+Z` undo stack.
+- **Sample Editing Tools:** Region selection (`SEL`), zero-crossing cut & crossfade splice (`SPLIT` / `Delete`), `TRIM`, raised-cosine `FADE IN` / `FADE OUT`, and a 20-step `Ctrl+Z` undo stack.
 - **Calibration Noise Generators:** Built-in Paul Kellet Pink Noise (`-3 dB/oct`) and inverse Fletcher-Munson Grey Noise.
 
 ### 2. 64-Bit 4-Module Mastering Rack & Routing
@@ -33,9 +33,9 @@ Built strictly in native C++17 against Windows `d2d1`, `dwrite`, `winmm`, `ole32
 - **Dynamic Patchbay & Routing:** Sequential Reason-style patchbay with auto-disconnecting cables on bypass and signal-order toggles (`M/S` post-EQ, `SAT` pre-Comp, `M/S` Limiter Link).
 
 ### 3. Master Console, Metering & Multi-Format Export
-- **Console Strip & Monitor Calibration:** 3-band Master EQ (`85 Hz / 2.2 kHz / 8.5 kHz` with Solo), `MONO`, `DIM`, monitor reference calibration (`MON REF`, automatically bypassed on render), and 4 preset slots (`P1 - P4`).
+- **Console Strip & Monitor Calibration:** 3-band Master EQ (`85 Hz / 2.2 kHz / 8.5 kHz` with Solo), `MONO`, `DIM`, monitor reference calibration (`MON REF`, automatically bypassed on render), and 4 non-volatile preset slots (`P1 - P4`) with a dedicated `SAVE` confirmation button.
 - **Metering & ITU-R BS.1770 Telemetry:** 36-band logarithmic spectrum analyzer (`25 Hz - 19.5 kHz`) with 4-zone resonance readout, Mid/Side X-Y goniometer, phase correlation bar, and 4 telemetry screens (`True Peak / RMS`, `Energy %`, `Punch dB`, `LUFS`).
-- **Multi-Format Export:** Direct `SAVE` and `SAVE AS` with progress bar supporting **WAV 16-bit / 44.1 kHz**, **WAV 24-bit / 48 kHz**, **WAV 32-bit Float / 96 kHz**, and **MP3 320 kbps**.
+- **Multi-Format Export:** Native `File -> Save / Save As` export with progress bar supporting **WAV 16-bit / 44.1 kHz**, **WAV 24-bit / 48 kHz**, **WAV 32-bit Float / 96 kHz**, and **MP3 320 kbps**.
 
 ## Building from Source (Windows x64)
 
@@ -51,6 +51,7 @@ The standalone executable (`~3 MB`) is generated at `build\Release\HitHand_Maste
 ## License & Author
 
 Copyright (c) 2026 **Dwane Kimbrough** (`dwfirst`). Source code released under the **MIT License**.
+
 
 
 
