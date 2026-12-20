@@ -63,3 +63,4 @@ This software is free and open-source. To support ongoing development, you can s
 
 - **BTC (Bitcoin Mainnet):** `bc1qqy8h89ptfxsvnaxtzgjlj0rhdq8x4rph20m9he`
 - **ETH (Ethereum Mainnet):** `0x8cBbafc63B9462164229174467aC7735eA5FE870`
+
