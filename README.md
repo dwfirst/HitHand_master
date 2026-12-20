@@ -6,6 +6,7 @@
 
 [![Download Latest Release](https://img.shields.io/github/v/release/dwfirst/HitHand_master?style=for-the-badge&label=Download%20Latest&color=brightgreen)](https://github.com/dwfirst/HitHand_master/releases/latest)
 [![Total Downloads](https://img.shields.io/github/downloads/dwfirst/HitHand_master/total?style=for-the-badge&color=blue)](https://github.com/dwfirst/HitHand_master/releases)
+[![Donate](https://img.shields.io/badge/Support-Crypto-F7931A?style=for-the-badge&logo=bitcoin&logoColor=white)](#support-the-project)
 
 ## Engineering Origin Story
 
