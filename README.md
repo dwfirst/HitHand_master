@@ -65,3 +65,5 @@ This software is free and open-source. To support ongoing development, you can s
 - **BTC (Bitcoin Mainnet):** `bc1qqy8h89ptfxsvnaxtzgjlj0rhdq8x4rph20m9he`
 - **ETH (Ethereum Mainnet):** `0x8cBbafc63B9462164229174467aC7735eA5FE870`
 
+
+**Warning:** Send only on native BTC/ETH mainnets; BEP-20, TRC-20, or other chains will permanently lose funds.
