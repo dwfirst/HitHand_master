@@ -49,11 +49,12 @@ public:
     uint32_t getWaveRevision() const { return waveRevision.load(std::memory_order_acquire); }
     void trimToSelection();
     void splitAtPlayhead();
+    void cutSelection();
     void applyFadeIn();
     void applyFadeOut();
     void undoEdit();
     size_t getTotalFrames() const;
-    uint32_t getSampleRate() const { return sampleRate; }
+    uint32_t getSampleRate() const { return sampleRate.load(std::memory_order_acquire); }
     std::string getLoadedFileName() const { return loadedFileName; }
     std::string getDeviceName() const { return audioOut.getDeviceName(); }
     int getActiveDriverIndex() const { return audioOut.getActiveDriverIndex(); }
@@ -68,9 +69,20 @@ public:
     const MasterBus& getMasterBus() const { return masterBus; }
 
 private:
-    void onAudioCallback(double* left, double* right, uint32_t frames);
+    struct EditSnapshot {
+        Core::AudioBuffer buffer;
+        size_t playhead = 0;
+        size_t selectionStart = 0;
+        size_t selectionEnd = 0;
+        size_t splitFrame = 0;
+    };
 
-    uint32_t sampleRate = 48000;
+    void onAudioCallback(double* left, double* right, uint32_t frames);
+    size_t snapToZeroCrossing(size_t frame, size_t totalFrames) const;
+    void pushUndoSnapshotLocked();
+    void applyEdgeMicroFades(Core::AudioBuffer& buffer, bool fadeStart = true, bool fadeEnd = true) const;
+
+    std::atomic<uint32_t> sampleRate{48000};
     uint32_t bufferFrames = 512;
     void* hostWindow = nullptr;
 
@@ -92,7 +104,7 @@ private:
     std::atomic<uint32_t> waveRevision{1};
     std::atomic<float> exportProgress{0.0f};
     std::atomic<int> activePresetSlot{-1};
-    std::vector<Core::AudioBuffer> undoStack;
+    std::vector<EditSnapshot> undoStack;
     std::string loadedFilePath;
     std::string loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
 

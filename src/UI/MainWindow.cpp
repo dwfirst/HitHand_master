@@ -33,17 +33,23 @@ bool ptInRectF(float x, float y, const D2D1_RECT_F& r) {
 
 std::string wideToUtf8(const wchar_t* wstr) {
     if (!wstr || !*wstr) return {};
-    int len = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, nullptr, 0, nullptr, nullptr);
-    std::string out(len > 0 ? len - 1 : 0, '\0');
-    if (len > 1) WideCharToMultiByte(CP_UTF8, 0, wstr, -1, out.data(), len, nullptr, nullptr);
+    int len = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wstr, -1, nullptr, 0, nullptr, nullptr);
+    if (len <= 1) return {};
+    std::string out(static_cast<size_t>(len), '\0');
+    int written = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wstr, -1, out.data(), len, nullptr, nullptr);
+    if (written == 0) return {};
+    out.resize(static_cast<size_t>(written - 1));
     return out;
 }
 
 std::wstring utf8ToWide(const std::string& str) {
     if (str.empty()) return {};
-    int len = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, nullptr, 0);
-    std::wstring out(len > 0 ? len - 1 : 0, L'\0');
-    if (len > 1) MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, out.data(), len);
+    int len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.c_str(), -1, nullptr, 0);
+    if (len <= 1) return {};
+    std::wstring out(static_cast<size_t>(len), L'\0');
+    int written = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.c_str(), -1, out.data(), len);
+    if (written == 0) return {};
+    out.resize(static_cast<size_t>(written - 1));
     return out;
 }
 
@@ -210,10 +216,30 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             handleCommand(LOWORD(wParam));
             return 0;
         case WM_KEYDOWN:
-            if (wParam == VK_SPACE && engine) { engine->togglePlay(); return 0; }
+            if (wParam == VK_SPACE && engine && (lParam & (1LL << 30)) == 0) { engine->togglePlay(); return 0; }
             if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'O') { openWavDialog(); return 0; }
             if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'S') { saveWavDialog(); return 0; }
-            if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'Z' && engine) { engine->undoEdit(); return 0; }
+            if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'T' && engine) {
+                engine->trimToSelection();
+                resetWaveView();
+                return 0;
+            }
+            if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'Z' && engine) {
+                engine->undoEdit();
+                clampWaveView();
+                return 0;
+            }
+            if (wParam == VK_DELETE && engine) {
+                engine->cutSelection();
+                clampWaveView();
+                return 0;
+            }
+            if (wParam == VK_ESCAPE && engine) {
+                engine->setSelection(0, 0);
+                scrubbingWave = false;
+                if (GetCapture() == hwnd) ReleaseCapture();
+                return 0;
+            }
             break;
         case WM_LBUTTONDBLCLK:
             handleDoubleClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
@@ -259,6 +285,8 @@ void MainWindow::handleDropFiles(HDROP hDrop) {
     if (DragQueryFileW(hDrop, 0, filePath, MAX_PATH) > 0) {
         if (!engine->loadFile(wideToUtf8(filePath))) {
             MessageBoxW(hwnd, L"Unsupported WAV format.", L"HitHand Master", MB_ICONWARNING);
+        } else {
+            resetWaveView();
         }
     }
     DragFinish(hDrop);
@@ -289,7 +317,7 @@ void MainWindow::handleCommand(WORD cmdId) {
     switch (cmdId) {
         case ID_FILE_OPEN: openWavDialog(); break;
         case ID_FILE_SAVE: saveWavDialog(); break;
-        case ID_FILE_TEST: engine->loadTestSignal(); break;
+        case ID_FILE_TEST: engine->loadTestSignal(); resetWaveView(); break;
         case ID_FILE_EXIT: DestroyWindow(hwnd); break;
         case ID_TRANS_PLAY: engine->togglePlay(); break;
         case ID_TRANS_STOP: engine->stop(); break;
@@ -317,6 +345,11 @@ void MainWindow::handleDoubleClick(int x, int y) {
     ConsoleLayout L = renderer.computeLayout(static_cast<float>(rc.right), static_cast<float>(rc.bottom));
     float fx = static_cast<float>(x);
     float fy = static_cast<float>(y);
+    if (ptInRectF(fx, fy, L.topWaveform)) {
+        engine->setSelection(0, engine->getTotalFrames());
+        resetWaveView();
+        return;
+    }
     auto& bus = engine->getMasterBus();
     auto& rack = bus.getRack();
 
@@ -340,16 +373,20 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     ConsoleLayout L = renderer.computeLayout(static_cast<float>(rc.right), static_cast<float>(rc.bottom));
     float fx = static_cast<float>(x);
     float fy = static_cast<float>(y);
+    if (rightButton) {
+        engine->setSelection(0, 0);
+        if (ptInRectF(fx, fy, L.topWaveform)) return;
+    }
     auto& bus = engine->getMasterBus();
     auto& rack = bus.getRack();
 
     if (!rightButton) {
         if (ptInRectF(fx, fy, L.toolSel))     { activeEditTool = 0; return; }
-        if (ptInRectF(fx, fy, L.toolSplit))   { activeEditTool = 1; engine->splitAtPlayhead(); return; }
-        if (ptInRectF(fx, fy, L.toolTrim))    { engine->trimToSelection(); return; }
+        if (ptInRectF(fx, fy, L.toolSplit))   { activeEditTool = 1; engine->splitAtPlayhead(); clampWaveView(); return; }
+        if (ptInRectF(fx, fy, L.toolTrim))    { engine->trimToSelection(); resetWaveView(); return; }
         if (ptInRectF(fx, fy, L.toolFadeIn))  { engine->applyFadeIn(); return; }
         if (ptInRectF(fx, fy, L.toolFadeOut)) { engine->applyFadeOut(); return; }
-        if (ptInRectF(fx, fy, L.toolUndo))    { engine->undoEdit(); return; }
+        if (ptInRectF(fx, fy, L.toolUndo))    { engine->undoEdit(); clampWaveView(); return; }
         if (ptInRectF(fx, fy, L.toolSave)) {
             std::string cur = engine->getLoadedFilePath();
             if (!cur.empty()) {
@@ -390,9 +427,11 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         float wfLeft = L.topWaveform.left + 10.0f;
         float wfRight = L.topWaveform.right - 10.0f;
         float ratio = std::clamp((fx - wfLeft) / std::max(1.0f, wfRight - wfLeft), 0.0f, 1.0f);
-        size_t target = static_cast<size_t>(ratio * engine->getTotalFrames());
+        const double audioNorm = viewStart + ratio * (viewEnd - viewStart);
+        size_t target = static_cast<size_t>(audioNorm * engine->getTotalFrames());
         engine->setPlayhead(target);
         if (activeEditTool == 1) {
+            engine->setSelection(0, 0);
             engine->splitAtPlayhead();
         } else {
             scrubbingWave = true;
@@ -414,9 +453,8 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     if (!rightButton) {
         D2D1_RECT_F stripEqRects[3] = { L.knobEqLow, L.knobEqMid, L.knobEqHigh };
         for (int s = 0; s < 3; ++s) {
-            float kCx = 0.5f * (stripEqRects[s].left + stripEqRects[s].right); D2D1_RECT_F sBtn = D2D1::RectF(kCx - 10.0f, stripEqRects[s].top + 51.0f, kCx + 10.0f, stripEqRects[s].top + 64.0f);
             double fHz = getEqKnobSoloFreq(s, -1, engine);
-            if (ptInRectF(fx, fy, sBtn)) {
+            if (ptInRectF(fx, fy, L.stripSoloBtns[s])) {
                 bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
                 return;
             }
@@ -434,8 +472,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         if (ptInRectF(fx, fy, L.knobEqHigh)) { bus.getEQ().setHighShelf(8500.0, 0.0); return; }
     }
 
-    D2D1_RECT_F faderHit = D2D1::RectF(L.faderTrack.left - 24.0f, L.faderTrack.top - 18.0f, L.faderTrack.right + 24.0f, L.faderTrack.bottom + 18.0f);
-    if (ptInRectF(fx, fy, faderHit)) {
+    if (ptInRectF(fx, fy, L.faderTrack)) {
         if (rightButton) bus.getFader().setVolumeDb(0.0);
         else { draggingFader = true; updateFaderFromY(fy); }
         return;
@@ -457,8 +494,7 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
     for (int p = 0; p < 18; ++p) {
         double fHz = getEqKnobSoloFreq(-1, p, engine);
         if (!rightButton && fHz > 0.0) {
-            float kCx = 0.5f * (L.rackKnobs[p].left + L.rackKnobs[p].right); D2D1_RECT_F sBtn = D2D1::RectF(kCx + 14.0f, L.rackKnobs[p].top, kCx + 28.0f, L.rackKnobs[p].top + 14.0f);
-            if (ptInRectF(fx, fy, sBtn)) {
+            if (ptInRectF(fx, fy, L.rackSoloBtns[p])) {
                 bus.setEqSoloFreq(std::abs(bus.getEqSoloFreq() - fHz) < 1.0 ? 0.0 : fHz);
                 return;
             }
@@ -520,7 +556,8 @@ void MainWindow::handleMouseMove(int x, int y) {
         float wfLeft = L.topWaveform.left + 10.0f;
         float wfRight = L.topWaveform.right - 10.0f;
         float ratio = std::clamp((static_cast<float>(x) - wfLeft) / std::max(1.0f, wfRight - wfLeft), 0.0f, 1.0f);
-        size_t cur = static_cast<size_t>(ratio * engine->getTotalFrames());
+        const double audioNorm = viewStart + ratio * (viewEnd - viewStart);
+        size_t cur = static_cast<size_t>(audioNorm * engine->getTotalFrames());
         engine->setSelection(selAnchorFrame, cur);
     }
 }
@@ -586,6 +623,18 @@ void MainWindow::updateFaderFromY(float y) {
     engine->getMasterBus().getFader().setVolumeDb(-60.0 + norm * 66.0);
 }
 
+void MainWindow::resetWaveView() {
+    viewStart = 0.0;
+    viewEnd = 1.0;
+}
+
+void MainWindow::clampWaveView() {
+    constexpr double minSpan = 1.0 / 32.0;
+    const double span = std::clamp(viewEnd - viewStart, minSpan, 1.0);
+    viewStart = std::clamp(viewStart, 0.0, 1.0 - span);
+    viewEnd = viewStart + span;
+}
+
 void MainWindow::openWavDialog() {
     wchar_t fileBuf[MAX_PATH] = {};
     OPENFILENAMEW ofn{};
@@ -598,6 +647,8 @@ void MainWindow::openWavDialog() {
     if (GetOpenFileNameW(&ofn) && engine) {
         if (!engine->loadFile(wideToUtf8(fileBuf))) {
             MessageBoxW(hwnd, L"Could not decode this WAV file.", L"HitHand Master", MB_ICONWARNING);
+        } else {
+            resetWaveView();
         }
     }
 }

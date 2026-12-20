@@ -26,6 +26,8 @@ private:
     void handleMouseMove(int x, int y);
     void handleMouseWheel(int x, int y, short delta);
     void updateFaderFromY(float y);
+    void resetWaveView();
+    void clampWaveView();
     void openWavDialog();
     void saveWavDialog();
 
