@@ -92,6 +92,9 @@ bool Direct2DRenderer::createDeviceResources() {
         solid(0x7CC8FF, &brCyanRetro) &&
         solid(0xECEFF4, &brDustyRose) &&
         solid(0x94A298, &brSwampBg) &&
+        solid(0xB8904E, &brNokiaAmberBg) &&
+        solid(0x20160A, &brNokiaAmberInk) &&
+        solid(0x9A763E, &brNokiaAmberDim) &&
         solid(0x161918, &brMatrixGreen) &&
         solid(0x222529, &brMatrixDark) &&
         solid(0xC49BFF, &brAcidNeon) &&
@@ -166,6 +169,9 @@ void Direct2DRenderer::discardDeviceResources() {
     safeRelease(brMatrixDark);
     safeRelease(brMatrixGreen);
     safeRelease(brSwampBg);
+    safeRelease(brNokiaAmberBg);
+    safeRelease(brNokiaAmberInk);
+    safeRelease(brNokiaAmberDim);
     safeRelease(brDustyRose);
     safeRelease(brCyanRetro);
     safeRelease(brOrangeGlow);
@@ -386,9 +392,8 @@ ConsoleLayout Direct2DRenderer::computeLayout(float w, float h) const {
     L.toolFadeIn  = D2D1::RectF(tx, ty, tx + 74.0f, ty + th); tx += 78.0f;
     L.toolFadeOut = D2D1::RectF(tx, ty, tx + 80.0f, ty + th); tx += 84.0f;
     L.toolUndo    = D2D1::RectF(tx, ty, tx + 56.0f, ty + th); tx += 60.0f;
-    L.toolSave    = D2D1::RectF(tx, ty, tx + 46.0f, ty + th); tx += 50.0f;
-    L.toolSaveAs  = D2D1::RectF(tx, ty, tx + 62.0f, ty + th); tx += 68.0f;
     for (int p = 0; p < 4; ++p) { L.presetBtns[p] = D2D1::RectF(tx, ty, tx + 26.0f, ty + th); tx += 29.0f; }
+    L.presetSaveBtn = D2D1::RectF(tx + 2.0f, ty, tx + 48.0f, ty + th);
 
     float bodyTop = topTotal + gap;
     float bodyBottom = std::max(bodyTop + minBodyH, h - pad);
@@ -516,17 +521,20 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     drawToolIconButton(L.toolTrim,    2, L"TRIM",     false,           brAcidNeon,   brAcidGlow);
     drawToolIconButton(L.toolFadeIn,  3, L"FADE IN",  false,           brVioletLed,  brVioletGlow);
     drawToolIconButton(L.toolFadeOut, 4, L"FADE OUT", false,           brVioletLed,  brVioletGlow);
-    drawToolIconButton(L.toolUndo,    5, L"UNDO",     false,           brDustyRose,  brNeonPulsarGlow);
-    drawTactileButton(L.toolSave,     L"SAVE",    false, brAcidNeon, brAcidGlow);
-    drawTactileButton(L.toolSaveAs,   L"SAVE AS", false, brSkyLed,   brSkyGlow);
+        bool undoFlashing = (undoFlashFrames > 0);
+    if (undoFlashFrames > 0) --undoFlashFrames;
+    drawToolIconButton(L.toolUndo, 5, undoFlashing ? L"UNDONE!" : L"UNDO", undoFlashing, brDustyRose, brNeonPulsarGlow);
     int actPreset = engine.getActivePresetSlot();
     const wchar_t* pLabels[4] = { L"P1", L"P2", L"P3", L"P4" };
     for (int p = 0; p < 4; ++p) {
         drawTactileButton(L.presetBtns[p], pLabels[p], actPreset == p, brGoldLed, brGoldGlow);
     }
+        bool saveFlashing = (presetSaveFlashFrames > 0);
+    if (presetSaveFlashFrames > 0) --presetSaveFlashFrames;
+    drawTactileButton(L.presetSaveBtn, saveFlashing ? L"SAVED!" : L"SAVE", saveFlashing, saveFlashing ? brAcidNeon : brHotScarlet, saveFlashing ? brAcidGlow : brHotScarletGlow);
 
     float expProg = engine.getExportProgress();
-    float infoLeft = L.presetBtns[3].right + 10.0f;
+    float infoLeft = L.presetSaveBtn.right + 10.0f;
     if (expProg > 0.001f) {
         D2D1_RECT_F progBg = D2D1::RectF(infoLeft, L.topToolbar.top + 4.0f, infoLeft + 150.0f, L.topToolbar.bottom - 4.0f);
         drawRoundedPanel(progBg, 4.0f, brDarkSlot, brAcidNeon, 1.0f);
@@ -644,21 +652,31 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 
     wchar_t buf[256];
     auto drawDimmedPixelCard = [&](int idx, const wchar_t* title, const wchar_t* valText, float fillNorm, ID2D1SolidColorBrush* accentBr) {
+        (void)accentBr;
         const D2D1_RECT_F& cr = L.telemetryCards[idx];
-        drawMetalModule(cr, 6.0f, brSwampBg, brDarkSlot);
-        drawText(title, D2D1::RectF(cr.left + 8.0f, cr.top + 2.0f, cr.right - 8.0f, cr.top + 15.0f), brMatrixGreen, false, true);
-        drawText(valText, D2D1::RectF(cr.left + 8.0f, cr.top + 14.0f, cr.right - 8.0f, cr.bottom - 10.0f), brMatrixGreen, false, true);
+        drawMetalModule(cr, 5.0f, brNokiaAmberBg, brDarkSlot);
 
-        // Dimmed pixel matrix bar along the bottom of each LCD screen
+        // Subtle fine Nokia LCD pixel grid across the amber screen
+        const float pxStep = 3.0f;
+        for (float gx = cr.left + 5.0f; gx < cr.right - 5.0f; gx += pxStep) {
+            for (float gy = cr.top + 4.0f; gy < cr.bottom - 10.0f; gy += pxStep) {
+                rt->FillRectangle(D2D1::RectF(gx, gy, gx + 1.4f, gy + 1.4f), brNokiaAmberDim);
+            }
+        }
+
+        drawText(title, D2D1::RectF(cr.left + 8.0f, cr.top + 2.0f, cr.right - 8.0f, cr.top + 16.0f), brNokiaAmberInk, false, true);
+        drawText(valText, D2D1::RectF(cr.left + 8.0f, cr.top + 15.0f, cr.right - 8.0f, cr.bottom - 10.0f), brNokiaAmberInk, false, true);
+
+        // Fine pixel-matrix level bar along the bottom of the LCD
         float bx0 = cr.left + 8.0f;
         float bw = (cr.right - cr.left) - 16.0f;
         float by = cr.bottom - 8.0f;
-        constexpr int nPix = 32;
-        float pw = (bw - (nPix - 1) * 1.2f) / nPix;
+        constexpr int nPix = 56;
+        float pw = (bw - (nPix - 1) * 1.0f) / nPix;
         int litPix = std::clamp(static_cast<int>(std::llround(fillNorm * nPix)), 0, nPix);
         for (int p = 0; p < nPix; ++p) {
-            float px = bx0 + p * (pw + 1.2f);
-            rt->FillRectangle(D2D1::RectF(px, by, px + pw, by + 3.2f), (p < litPix) ? accentBr : brDarkSlot);
+            float px = bx0 + p * (pw + 1.0f);
+            rt->FillRectangle(D2D1::RectF(px, by, px + pw, by + 3.2f), (p < litPix) ? brNokiaAmberInk : brNokiaAmberDim);
         }
     };
 
@@ -1149,6 +1167,11 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
 }
 
 }} // namespace HitHand::UI
+
+
+
+
+
 
 
 

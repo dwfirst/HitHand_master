@@ -26,6 +26,7 @@ struct ConsoleLayout {
     D2D1_RECT_F toolSave{};
     D2D1_RECT_F toolSaveAs{};
     D2D1_RECT_F presetBtns[4]{};
+    D2D1_RECT_F presetSaveBtn{};
 
     D2D1_RECT_F btnPlay{};
     D2D1_RECT_F btnStop{};
@@ -62,6 +63,8 @@ public:
     bool init(HWND hwnd);
     void shutdown();
     void resize(UINT width, UINT height);
+    void triggerPresetSaveFlash() { presetSaveFlashFrames = 28; }
+    void triggerUndoFlash() { undoFlashFrames = 24; }
 
     ConsoleLayout computeLayout(float width, float height) const;
     void render(const Master::AudioEngine& engine, int activeTool, float hoverWaveNorm, int activeDragParam = -1, double viewStart = 0.0, double viewEnd = 1.0);
@@ -104,6 +107,9 @@ private:
     ID2D1SolidColorBrush* brCyanRetro = nullptr;
     ID2D1SolidColorBrush* brDustyRose = nullptr;
     ID2D1SolidColorBrush* brSwampBg = nullptr;
+    ID2D1SolidColorBrush* brNokiaAmberBg = nullptr;
+    ID2D1SolidColorBrush* brNokiaAmberInk = nullptr;
+    ID2D1SolidColorBrush* brNokiaAmberDim = nullptr;
     ID2D1SolidColorBrush* brMatrixGreen = nullptr;
     ID2D1SolidColorBrush* brMatrixDark = nullptr;
     ID2D1SolidColorBrush* brAcidNeon = nullptr;
@@ -136,9 +142,16 @@ private:
     std::array<double, 4> zonePeakFreq{};
     std::array<double, 4> zonePeakDb{ -60.0, -60.0, -60.0, -60.0 };
     std::array<int, 4> zoneHoldTimers{};
+    int presetSaveFlashFrames = 0;
+    int undoFlashFrames = 0;
 };
 
 }} // namespace HitHand::UI
+
+
+
+
+
 
 
 

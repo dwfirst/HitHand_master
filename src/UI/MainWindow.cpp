@@ -226,6 +226,7 @@ LRESULT MainWindow::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             if ((GetKeyState(VK_CONTROL) & 0x8000) && wParam == 'Z' && engine) {
                 engine->undoEdit();
+                renderer.triggerUndoFlash();
                 clampWaveView();
                 return 0;
             }
@@ -386,7 +387,8 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         if (ptInRectF(fx, fy, L.toolTrim))    { engine->trimToSelection(); resetWaveView(); return; }
         if (ptInRectF(fx, fy, L.toolFadeIn))  { engine->applyFadeIn(); return; }
         if (ptInRectF(fx, fy, L.toolFadeOut)) { engine->applyFadeOut(); return; }
-        if (ptInRectF(fx, fy, L.toolUndo))    { engine->undoEdit(); clampWaveView(); return; }
+        if (ptInRectF(fx, fy, L.toolUndo))    { engine->undoEdit();
+                renderer.triggerUndoFlash(); clampWaveView(); return; }
         if (ptInRectF(fx, fy, L.toolSave)) {
             std::string cur = engine->getLoadedFilePath();
             if (!cur.empty()) {
@@ -408,17 +410,23 @@ void MainWindow::handleMouseDown(int x, int y, bool rightButton) {
         }
         if (ptInRectF(fx, fy, L.toolSaveAs))  { saveWavDialog(); return; }
     }
-    for (int p = 0; p < 4; ++p) {
+        for (int p = 0; p < 4; ++p) {
         if (ptInRectF(fx, fy, L.presetBtns[p])) {
-            if (rightButton) {
-                engine->savePresetSlot(p);
-                engine->savePresetSlot(-1);
-            } else {
+            if (!rightButton) {
                 engine->loadPresetSlot(p);
                 engine->savePresetSlot(-1);
             }
             return;
         }
+    }
+    if (!rightButton && ptInRectF(fx, fy, L.presetSaveBtn)) {
+        int slot = engine->getActivePresetSlot();
+        if (slot < 0 || slot > 3) slot = 0;
+        engine->savePresetSlot(-1);
+        engine->savePresetSlot(slot);
+        renderer.triggerPresetSaveFlash();
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return;
     }
     if (!rightButton && ptInRectF(fx, fy, L.topToolbar)) {
     }
@@ -695,6 +703,11 @@ void MainWindow::saveWavDialog() {
     return 0.0;
 }
 } // namespace HitHand::UI
+
+
+
+
+
 
 
 
