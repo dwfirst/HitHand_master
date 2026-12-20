@@ -15,6 +15,61 @@ permissions:
   contents: write
 
 jobs:
+  build-macos:
+    needs: build-and-release
+    runs-on: macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure Universal macOS app
+        run: cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build HitHand Master
+        run: cmake --build build-macos --config Release --parallel
+
+      - name: Package DMG and PKG
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="$RELEASE_TAG"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+          version="${tag#v}"
+          mkdir -p dist
+          app="build-macos/HitHand_Master.app"
+          test -d "$app"
+          ditto "$app" "dist/HitHand_Master.app"
+          cp LICENSE README.md dist/
+          hdiutil create -volname "HitHand Master" -srcfolder dist/HitHand_Master.app \
+            -ov -format UDZO "dist/HitHand_Master_macOS_Universal.dmg"
+          pkgbuild --component dist/HitHand_Master.app --install-location /Applications \
+            --version "$version" --identifier com.hithand.master \
+            "dist/HitHand_Master_macOS_Universal.pkg"
+
+      - name: Upload macOS packages to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="$RELEASE_TAG"
+          fi
+          gh release upload "$tag" \
+            dist/HitHand_Master_macOS_Universal.dmg \
+            dist/HitHand_Master_macOS_Universal.pkg \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
   build-and-release:
     runs-on: windows-2022
     steps:

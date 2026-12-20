@@ -1,8 +1,8 @@
 # HitHand Master
 
-**Standalone 64-bit pure C++17 mastering workstation and waveform editor engineered with zero external dependencies.**
+**Standalone native mastering workstation and waveform editor engineered with zero external dependencies.**
 
-**Author:** Dwane Kimbrough (`dwfirst`) · **Platform:** Windows 10/11 (x64) · **License:** MIT
+**Author:** Dwane Kimbrough (`dwfirst`) · **Platform:** Windows 10/11 (x64), macOS (Universal arm64 + x86_64) · **License:** MIT
 
 [![Download Latest Release](https://img.shields.io/github/v/release/dwfirst/HitHand_master?style=for-the-badge&label=Download%20Latest&color=brightgreen)](https://github.com/dwfirst/HitHand_master/releases/latest)
 [![Total Downloads](https://img.shields.io/github/downloads/dwfirst/HitHand_master/total?style=for-the-badge&color=blue)](https://github.com/dwfirst/HitHand_master/releases)
@@ -21,7 +21,7 @@ This workstation began with a simple goal: open a WAV sample, boost its gain sli
 
 ## Software Features & Architecture
 
-Built strictly in native C++17 against Windows `d2d1`, `dwrite`, `winmm`, `ole32`, and Windows Media Foundation (no Electron, Qt, or JUCE).
+Built strictly in native C++17 against Windows `d2d1`, `dwrite`, `winmm`, `ole32`, and Windows Media Foundation, with a native Cocoa/CoreAudio/CoreGraphics/CoreText implementation on macOS (no Electron, Qt, or JUCE).
 
 ### 1. Waveform Editor & Acoustic Generators
 - **Non-Destructive Zoom & Navigation:** Cursor-anchored mouse-wheel zoom (`1.0x - 32.0x`) with horizontal panning (`Shift + Wheel`).
@@ -50,6 +50,17 @@ cmake --build build --config Release
 ```
 
 The standalone executable (`~3 MB`) is generated at `build\Release\HitHand_Master.exe`.
+
+## Building from Source (macOS Universal)
+
+Build on macOS with Xcode Command Line Tools and CMake 3.20 or newer:
+
+```sh
+cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+cmake --build build-macos --config Release --parallel
+```
+
+The `HitHand_Master.app` bundle is generated in `build-macos`. The release workflow packages it as a Universal `.dmg` and `.pkg`. macOS audio devices are selected through the Audio Output menu; audio files can be opened by the File menu or by dragging them onto the app. Presets are stored under `~/Library/Application Support/HitHand Audio/HitHand Master/`.
 
 ## License & Author
 

@@ -38,6 +38,9 @@ public:
     void openControlPanel();
 
     void setCallback(AudioCallback cb) { callback = std::move(cb); }
+    void processCallback(double* left, double* right, uint32_t frames) {
+        if (callback) callback(left, right, frames);
+    }
     bool isRunning() const { return running.load(std::memory_order_acquire); }
     bool isNativeAsioActive() const { return nativeAsioActive.load(std::memory_order_acquire); }
     int getActiveDriverIndex() const { return config.driverIndex; }
@@ -58,6 +61,7 @@ private:
     std::thread workerThread;
     std::string deviceName = "Windows 24-Bit Direct Out";
     uint32_t rngState = 0x87654321u;
+    void* nativeState = nullptr;
 };
 
 }} // namespace HitHand::ASIO

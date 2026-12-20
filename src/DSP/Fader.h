@@ -4,15 +4,17 @@
 
 namespace HitHand { namespace DSP {
 
+struct FaderSettings {
+    double minDb = -60.0;
+    double maxDb = 6.0;
+    double stepDb = 0.5;
+};
+
 class Fader {
 public:
-    struct Settings {
-        double minDb = -60.0;
-        double maxDb = 6.0;
-        double stepDb = 0.5;
-    };
+    using Settings = FaderSettings;
 
-    explicit Fader(const Settings& s = {}) : settings(s) {}
+    explicit Fader(const Settings& s = Settings{}) : settings(s) {}
 
     void setVolumeDb(double db) {
         volumeDb = std::clamp(db, settings.minDb, settings.maxDb);

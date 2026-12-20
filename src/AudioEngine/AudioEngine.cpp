@@ -1,20 +1,161 @@
+#ifdef _WIN32
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #pragma comment(lib, "mfplat.lib")
 #pragma comment(lib, "mfreadwrite.lib")
 #pragma comment(lib, "mfuuid.lib")
+#else
+#include <AudioToolbox/AudioToolbox.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include <cstdlib>
+#define fopen_s(file, path, mode) ((*(file) = std::fopen((path), (mode))) == nullptr ? errno : 0)
+#define fscanf_s std::fscanf
+#define _countof(array) (sizeof(array) / sizeof((array)[0]))
+#endif
 #include "AudioEngine.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <limits>
 #include <memory>
+#include <cstdio>
+#include <cerrno>
 
 namespace HitHand { namespace Master {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr size_t kMaxUndoStates = 20;
+
+#ifdef __APPLE__
+bool loadMacAudioFile(const std::string& path, Core::AudioBuffer& output) {
+    const auto url = CFURLCreateFromFileSystemRepresentation(
+        kCFAllocatorDefault, reinterpret_cast<const UInt8*>(path.data()), path.size(), false);
+    if (!url) return false;
+    ExtAudioFileRef file = nullptr;
+    OSStatus status = ExtAudioFileOpenURL(url, &file);
+    CFRelease(url);
+    if (status != noErr || !file) return false;
+
+    AudioStreamBasicDescription source{};
+    UInt32 size = sizeof(source);
+    status = ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileDataFormat, &size, &source);
+    AudioStreamBasicDescription client{};
+    client.mSampleRate = source.mSampleRate;
+    client.mFormatID = kAudioFormatLinearPCM;
+    client.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+    client.mChannelsPerFrame = 2;
+    client.mFramesPerPacket = 1;
+    client.mBitsPerChannel = 32;
+    client.mBytesPerFrame = 2 * sizeof(float);
+    client.mBytesPerPacket = client.mBytesPerFrame;
+    if (status == noErr)
+        status = ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, sizeof(client), &client);
+    SInt64 length = 0;
+    size = sizeof(length);
+    if (status == noErr)
+        status = ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileLengthFrames, &size, &length);
+    if (status != noErr || length <= 0 || static_cast<uint64_t>(length) > SIZE_MAX / 2) {
+        ExtAudioFileDispose(file);
+        return false;
+    }
+
+    output.sampleRate = static_cast<uint32_t>(client.mSampleRate);
+    output.channels = 2;
+    output.resize(static_cast<size_t>(length));
+    std::vector<float> interleaved(output.frames() * 2);
+    AudioBufferList buffers{};
+    buffers.mNumberBuffers = 1;
+    buffers.mBuffers[0].mNumberChannels = 2;
+    buffers.mBuffers[0].mDataByteSize = static_cast<UInt32>(interleaved.size() * sizeof(float));
+    buffers.mBuffers[0].mData = interleaved.data();
+    UInt32 frames = static_cast<UInt32>(std::min<size_t>(output.frames(), UINT32_MAX));
+    status = ExtAudioFileRead(file, &frames, &buffers);
+    ExtAudioFileDispose(file);
+    if (status != noErr || frames == 0) return false;
+    output.resize(frames);
+    for (size_t i = 0; i < frames; ++i) {
+        output.left[i] = interleaved[i * 2];
+        output.right[i] = interleaved[i * 2 + 1];
+    }
+    return true;
+}
+
+bool writeMacAudioFile(const std::string& path, int preset, uint32_t rate,
+                       const std::vector<double>& left, const std::vector<double>& right) {
+    const auto url = CFURLCreateFromFileSystemRepresentation(
+        kCFAllocatorDefault, reinterpret_cast<const UInt8*>(path.data()), path.size(), false);
+    if (!url) return false;
+    const bool mp3 = preset == 3;
+    std::string extension = std::filesystem::path(path).extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    const bool aac = !mp3 && extension == ".m4a";
+    const AudioFileTypeID fileType = mp3 ? kAudioFileMP3Type : (aac ? kAudioFileM4AType : kAudioFileWAVEType);
+    const size_t framesCount = std::min(left.size(), right.size());
+    AudioStreamBasicDescription output{};
+    output.mSampleRate = rate;
+    output.mChannelsPerFrame = 2;
+    output.mFramesPerPacket = 1;
+    if (mp3 || aac) {
+        output.mFormatID = mp3 ? kAudioFormatMPEGLayer3 : kAudioFormatMPEG4AAC;
+        output.mBytesPerPacket = 0;
+    } else {
+        output.mFormatID = kAudioFormatLinearPCM;
+        output.mBitsPerChannel = preset == 0 ? 16 : (preset == 2 ? 32 : 24);
+        output.mBytesPerFrame = 2 * (output.mBitsPerChannel / 8);
+        output.mBytesPerPacket = output.mBytesPerFrame;
+        output.mFormatFlags = kAudioFormatFlagIsPacked |
+            (preset == 2 ? kAudioFormatFlagIsFloat : kAudioFormatFlagIsSignedInteger);
+    }
+    ExtAudioFileRef file = nullptr;
+    OSStatus status = ExtAudioFileCreateWithURL(url, fileType, &output, nullptr,
+                                                 kAudioFileFlags_EraseFile, &file);
+    CFRelease(url);
+    if (status != noErr || !file) return false;
+
+    AudioStreamBasicDescription client{};
+    client.mSampleRate = rate;
+    client.mFormatID = kAudioFormatLinearPCM;
+    client.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+    client.mChannelsPerFrame = 2;
+    client.mFramesPerPacket = 1;
+    client.mBitsPerChannel = 32;
+    client.mBytesPerFrame = 2 * sizeof(float);
+    client.mBytesPerPacket = client.mBytesPerFrame;
+    status = ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat,
+                                     sizeof(client), &client);
+    if (status == noErr && (mp3 || aac)) {
+        AudioConverterRef converter = nullptr;
+        UInt32 size = sizeof(converter);
+        status = ExtAudioFileGetProperty(file, kExtAudioFileProperty_AudioConverter, &size, &converter);
+        if (status == noErr && converter) {
+            const UInt32 bitRate = mp3 ? 320000u : 256000u;
+            status = AudioConverterSetProperty(converter, kAudioConverterEncodeBitRate,
+                                               sizeof(bitRate), &bitRate);
+        }
+    }
+
+    constexpr UInt32 chunkFrames = 4096;
+    std::vector<float> interleaved(static_cast<size_t>(chunkFrames) * 2);
+    for (size_t offset = 0; status == noErr && offset < framesCount; offset += chunkFrames) {
+        const UInt32 count = static_cast<UInt32>(std::min<size_t>(chunkFrames, framesCount - offset));
+        for (UInt32 i = 0; i < count; ++i) {
+            interleaved[2 * i] = static_cast<float>(std::clamp(left[offset + i], -1.0, 1.0));
+            interleaved[2 * i + 1] = static_cast<float>(std::clamp(right[offset + i], -1.0, 1.0));
+        }
+        AudioBufferList buffers{};
+        buffers.mNumberBuffers = 1;
+        buffers.mBuffers[0].mNumberChannels = 2;
+        buffers.mBuffers[0].mDataByteSize = count * 2 * sizeof(float);
+        buffers.mBuffers[0].mData = interleaved.data();
+        status = ExtAudioFileWrite(file, count, &buffers);
+    }
+    const OSStatus closeStatus = ExtAudioFileDispose(file);
+    return status == noErr && closeStatus == noErr;
+}
+#endif
 
 size_t fadeFramesFor(uint32_t rate, double seconds, size_t limit) {
     const size_t requested = std::max<size_t>(1, static_cast<size_t>(std::llround(rate * seconds)));
@@ -112,7 +253,11 @@ void AudioEngine::loadTestSignal() {
 
 bool AudioEngine::loadFile(const std::string& path) {
     Core::AudioBuffer loaded;
+#ifdef __APPLE__
+    if (!loadMacAudioFile(path, loaded)) return false;
+#else
     if (!bufferMgr.loadWAV(path, loaded)) return false;
+#endif
     uint32_t newSr = loaded.sampleRate;
     if (newSr == 0 || loaded.left.empty() || loaded.right.empty()) return false;
     const std::string newFileName = std::filesystem::u8path(path).filename().u8string();
@@ -138,7 +283,11 @@ bool AudioEngine::loadFile(const std::string& path) {
     outCfg.sampleRate = newSr;
     outCfg.bufferFrames = bufferFrames;
     outCfg.channels = 2;
+#ifdef __APPLE__
+    outCfg.driverIndex = audioOut.getActiveDriverIndex();
+#else
     outCfg.driverIndex = -1;
+#endif
     if (!audioOut.init(outCfg)) return false;
     audioOut.setCallback([this](double* l, double* r, uint32_t f) { onAudioCallback(l, r, f); });
     return audioOut.start();
@@ -639,6 +788,7 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
         if ((off & 16383) == 0) { float p = 0.05f + 0.45f * (static_cast<float>(off) / static_cast<float>(dstFrames)); exportProgress.store(p, std::memory_order_release); if (onProgress) onProgress(p); }
     }
 
+#ifdef _WIN32
     // MP3 320 kbps export via Windows Media Foundation
     if (formatPreset == 3) {
         const std::wstring wpath = std::filesystem::u8path(path).wstring();
@@ -802,10 +952,28 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
     if (writeOk && onProgress) onProgress(1.0f);
     exportProgress.store(0.0f, std::memory_order_release);
     return writeOk;
+#else
+    const bool writeOk = writeMacAudioFile(path, formatPreset, targetRate, resL, resR);
+    exportProgress.store(writeOk ? 1.0f : 0.0f, std::memory_order_release);
+    if (writeOk && onProgress) onProgress(1.0f);
+    exportProgress.store(0.0f, std::memory_order_release);
+    return writeOk;
+#endif
 }
 
 
 static std::string getPresetFilePath(int slot) {
+#ifdef __APPLE__
+    const char* home = std::getenv("HOME");
+    if (!home || !*home) return {};
+    const std::filesystem::path dir =
+        std::filesystem::path(home) / "Library/Application Support/HitHand Audio/HitHand Master";
+    std::error_code error;
+    std::filesystem::create_directories(dir, error);
+    if (error) return {};
+    return (dir / (slot < 0 ? "last_session.cfg" :
+                   "preset_" + std::to_string(slot + 1) + ".cfg")).string();
+#else
     char* localApp = nullptr;
     size_t len = 0;
     std::string dir = ".";
@@ -816,6 +984,7 @@ static std::string getPresetFilePath(int slot) {
     }
     if (slot < 0) return dir + "\\last_session.cfg";
     return dir + "\\preset_" + std::to_string(slot + 1) + ".cfg";
+#endif
 }
 
 bool AudioEngine::savePresetSlot(int slot) {
