@@ -4,8 +4,8 @@
 
 **Author:** Dwane Kimbrough (`dwfirst`) · **Platform:** Windows 10/11 (x64) · **License:** MIT
 
-[![Download Latest Release](https://shields.io)](https://github.com/dwfirst/HitHand_master)
-[![Total Downloads](https://shields.io)](https://github.com/dwfirst/HitHand_master)
+[![Download Latest Release](https://img.shields.io/github/v/release/dwfirst/HitHand_master?style=for-the-badge&label=Download%20Latest&color=brightgreen)](https://github.com/dwfirst/HitHand_master/releases/latest)
+[![Total Downloads](https://img.shields.io/github/downloads/dwfirst/HitHand_master/total?style=for-the-badge&color=blue)](https://github.com/dwfirst/HitHand_master/releases)
 
 ## Engineering Origin Story
 
@@ -51,5 +51,6 @@ The standalone executable (`~3 MB`) is generated at `build\Release\HitHand_Maste
 ## License & Author
 
 Copyright (c) 2026 **Dwane Kimbrough** (`dwfirst`). Source code released under the **MIT License**.
+
 
 
