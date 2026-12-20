@@ -2,7 +2,7 @@
 
 **Standalone native mastering workstation and waveform editor engineered with zero external dependencies.**
 
-**Author:** Dwane Kimbrough (`dwfirst`) · **Platform:** Windows 10/11 (x64), macOS (Universal arm64 + x86_64) · **License:** MIT
+**Author:** Dwane Kimbrough (`dwfirst`) · **Platform:** Windows 10/11 (x64) · macOS Universal (Apple Silicon & Intel), macOS (Universal arm64 + x86_64) · **License:** MIT
 
 [![Download Latest Release](https://img.shields.io/github/v/release/dwfirst/HitHand_master?style=for-the-badge&label=Download%20Latest&color=brightgreen)](https://github.com/dwfirst/HitHand_master/releases/latest)
 [![Total Downloads](https://img.shields.io/github/downloads/dwfirst/HitHand_master/total?style=for-the-badge&color=blue)](https://github.com/dwfirst/HitHand_master/releases)
@@ -80,3 +80,4 @@ This software is free and open-source. To support ongoing development, you can s
 
 
 **Warning:** Send only on native BTC/ETH mainnets; BEP-20, TRC-20, or other chains will permanently lose funds.
+
