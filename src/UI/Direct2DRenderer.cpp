@@ -512,7 +512,7 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     // Top Editing Toolbar with Vector Icons + Labels
     drawText(L"HITHAND MASTER", D2D1::RectF(L.topToolbar.left + 10.0f, L.topToolbar.top, L.topToolbar.left + 124.0f, L.topToolbar.bottom), brDustyRose, false, true);
     drawToolIconButton(L.toolSel,     0, L"SEL",      activeTool == 0, brSkyLed,     brSkyGlow);
-    drawToolIconButton(L.toolSplit,   1, L"SPLIT",    activeTool == 1, brNeonPulsar, brNeonPulsarGlow);
+    drawToolIconButton(L.toolSplit,   1, L"CUT",      activeTool == 1, brNeonPulsar, brNeonPulsarGlow);
     drawToolIconButton(L.toolTrim,    2, L"TRIM",     false,           brAcidNeon,   brAcidGlow);
     drawToolIconButton(L.toolFadeIn,  3, L"FADE IN",  false,           brVioletLed,  brVioletGlow);
     drawToolIconButton(L.toolFadeOut, 4, L"FADE OUT", false,           brVioletLed,  brVioletGlow);
@@ -625,8 +625,8 @@ void Direct2DRenderer::render(const Master::AudioEngine& engine, int activeTool,
     }
 
     const wchar_t* hintText = (activeTool == 1)
-        ? L"MODE: SPLIT (Click wave to cut)  |  TRIM / FADE applies to selection  |  Ctrl+Z: Undo"
-        : L"MODE: SELECT (Click = Seek, Drag = Select Region)  |  TRIM / FADE / Ctrl+Z";
+        ? L"CUT: select region, then CUT / Delete; click wave to place marker  |  Ctrl+T: Trim  |  Ctrl+Z: Undo"
+        : L"SEL: Click = Seek, Drag = Select  |  Double-click = All  |  Right-click / Esc = Clear";
     drawText(hintText, D2D1::RectF(wfLeft + 4.0f, L.topWaveform.bottom - 17.0f, wfRight - 4.0f, L.topWaveform.bottom - 1.0f), brCosmicSage, false, true);
 
     // 4 Digital Mastering Telemetry Screens under the Audio Track

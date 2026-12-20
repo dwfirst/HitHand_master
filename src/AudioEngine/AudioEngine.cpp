@@ -8,26 +8,47 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
+#include <memory>
 
 namespace HitHand { namespace Master {
+namespace {
+constexpr double kPi = 3.14159265358979323846;
+constexpr size_t kMaxUndoStates = 20;
+
+size_t fadeFramesFor(uint32_t rate, double seconds, size_t limit) {
+    const size_t requested = std::max<size_t>(1, static_cast<size_t>(std::llround(rate * seconds)));
+    return std::min(requested, limit);
+}
+
+template <typename T>
+struct ComReleaser {
+    void operator()(T* object) const noexcept {
+        if (object) object->Release();
+    }
+};
+
+template <typename T>
+using ComPtr = std::unique_ptr<T, ComReleaser<T>>;
+} // namespace
 
 AudioEngine::~AudioEngine() {
     shutdown();
 }
 
 bool AudioEngine::init(uint32_t sr, uint32_t frames) {
-    sampleRate = sr;
+    sampleRate.store(sr, std::memory_order_release);
     bufferFrames = frames;
 
     MasterBus::Config busCfg{};
-    busCfg.sampleRate = static_cast<double>(sampleRate);
+    busCfg.sampleRate = static_cast<double>(sampleRate.load(std::memory_order_acquire));
     busCfg.bufferFrames = bufferFrames;
     masterBus.init(busCfg);
 
     loadTestSignal();
 
     ASIO::ASIOHost::Config outCfg{};
-    outCfg.sampleRate = sampleRate;
+    outCfg.sampleRate = sampleRate.load(std::memory_order_acquire);
     outCfg.bufferFrames = bufferFrames;
     outCfg.channels = 2;
     outCfg.driverIndex = -1;
@@ -41,7 +62,7 @@ bool AudioEngine::init(uint32_t sr, uint32_t frames) {
 
 bool AudioEngine::selectAudioDriver(int driverIndex, void* hostHwnd) { if (hostHwnd) hostWindow = hostHwnd;
     ASIO::ASIOHost::Config outCfg{};
-    outCfg.sampleRate = sampleRate;
+    outCfg.sampleRate = sampleRate.load(std::memory_order_acquire);
     outCfg.bufferFrames = bufferFrames;
     outCfg.channels = 2;
     outCfg.driverIndex = driverIndex; outCfg.sysHwnd = hostWindow;
@@ -78,37 +99,49 @@ void AudioEngine::togglePlay() {
 
 void AudioEngine::loadTestSignal() {
     std::lock_guard<std::mutex> lock(trackMutex);
-    bufferMgr.generateTestTone(trackBuffer, 110.0, 12.0, sampleRate);
+    bufferMgr.generateTestTone(trackBuffer, 110.0, 12.0, sampleRate.load(std::memory_order_acquire));
+    undoStack.clear();
     playhead.store(0, std::memory_order_release);
     waveRevision.fetch_add(1, std::memory_order_release);
+    selStart.store(0, std::memory_order_release);
+    selEnd.store(0, std::memory_order_release);
+    splitFrame.store(0, std::memory_order_release);
     loadedFileName = "Internal Mastering Reference (110 Hz Harmonic)";
+    loadedFilePath.clear();
 }
 
 bool AudioEngine::loadFile(const std::string& path) {
     Core::AudioBuffer loaded;
     if (!bufferMgr.loadWAV(path, loaded)) return false;
     uint32_t newSr = loaded.sampleRate;
+    if (newSr == 0 || loaded.left.empty() || loaded.right.empty()) return false;
+    const std::string newFileName = std::filesystem::u8path(path).filename().u8string();
+    audioOut.shutdown();
     {
         std::lock_guard<std::mutex> lock(trackMutex);
         trackBuffer = std::move(loaded);
-        sampleRate = newSr;
+        sampleRate.store(newSr, std::memory_order_release);
+        undoStack.clear();
         playhead.store(0, std::memory_order_release);
-    waveRevision.fetch_add(1, std::memory_order_release);
-        loadedFileName = std::filesystem::u8path(path).filename().u8string();
+        waveRevision.fetch_add(1, std::memory_order_release);
+        loadedFileName = newFileName;
+        loadedFilePath = path;
+        selStart.store(0, std::memory_order_release);
+        selEnd.store(0, std::memory_order_release);
+        splitFrame.store(0, std::memory_order_release);
     }
     MasterBus::Config busCfg{};
     busCfg.sampleRate = static_cast<double>(newSr);
     busCfg.bufferFrames = bufferFrames;
-    masterBus.getEQ().reset();
+    masterBus.setSampleRate(busCfg.sampleRate);
     ASIO::ASIOHost::Config outCfg{};
     outCfg.sampleRate = newSr;
     outCfg.bufferFrames = bufferFrames;
     outCfg.channels = 2;
     outCfg.driverIndex = -1;
-    audioOut.init(outCfg);
+    if (!audioOut.init(outCfg)) return false;
     audioOut.setCallback([this](double* l, double* r, uint32_t f) { onAudioCallback(l, r, f); });
-    audioOut.start();
-    return true;
+    return audioOut.start();
 }
 
 bool AudioEngine::saveMasterFile(const std::string& path) {
@@ -117,11 +150,18 @@ bool AudioEngine::saveMasterFile(const std::string& path) {
         std::lock_guard<std::mutex> lock(trackMutex);
         rendered = trackBuffer;
     }
+    const size_t validFrames = std::min(rendered.left.size(), rendered.right.size());
+    rendered.left.resize(validFrames);
+    rendered.right.resize(validFrames);
     if (rendered.frames() == 0) return false;
 
     DSP::EQ3Band offlineEq = masterBus.getEQ();
     offlineEq.reset();
-    offlineEq.processStereo(rendered.sampleRate, rendered.left.data(), rendered.right.data(), static_cast<uint32_t>(rendered.frames()));
+    constexpr uint32_t blockFrames = 4096;
+    for (size_t offset = 0; offset < rendered.frames(); offset += blockFrames) {
+        const uint32_t frames = static_cast<uint32_t>(std::min<size_t>(blockFrames, rendered.frames() - offset));
+        offlineEq.processStereo(rendered.sampleRate, rendered.left.data() + offset, rendered.right.data() + offset, frames);
+    }
 
     const bool mono = masterBus.isMono();
     const double dimGain = masterBus.isDim() ? 0.1 : 1.0;
@@ -154,7 +194,7 @@ void AudioEngine::setPlayhead(size_t frame) {
 
 size_t AudioEngine::getTotalFrames() const {
     std::lock_guard<std::mutex> lock(trackMutex);
-    return trackBuffer.frames();
+    return std::min(trackBuffer.left.size(), trackBuffer.right.size());
 }
 
 void AudioEngine::copyWaveformPeaks(std::vector<float>& outMin, std::vector<float>& outMax, size_t numBins, double viewStart, double viewEnd) const {
@@ -163,13 +203,13 @@ void AudioEngine::copyWaveformPeaks(std::vector<float>& outMin, std::vector<floa
     if (numBins == 0) return;
 
     std::lock_guard<std::mutex> lock(trackMutex);
-    const size_t total = trackBuffer.frames();
+    const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
     if (total == 0) return;
 
     double vs = std::clamp(viewStart, 0.0, 0.999);
     double ve = std::clamp(viewEnd, vs + 0.001, 1.0);
-    size_t frameStart = static_cast<size_t>(vs * total);
-    size_t frameEnd = std::max(frameStart + 1, static_cast<size_t>(ve * total));
+    size_t frameStart = std::min(total, static_cast<size_t>(vs * total));
+    size_t frameEnd = std::min(total, std::max(frameStart + 1, static_cast<size_t>(ve * total)));
     size_t span = frameEnd - frameStart;
 
     for (size_t b = 0; b < numBins; ++b) {
@@ -196,6 +236,7 @@ void AudioEngine::copyScopeData(std::array<float, kScopeSize>& outScope) const {
 }
 
 void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) {
+    if (!left || !right || frames == 0) return;
     int nMode = noiseMode.load(std::memory_order_acquire);
     bool isPlay = playing.load(std::memory_order_acquire);
 
@@ -204,19 +245,21 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
         right[i] = 0.0;
     }
 
-    if (isPlay && trackMutex.try_lock()) {
-        const size_t total = trackBuffer.frames();
-        size_t pos = playhead.load(std::memory_order_acquire);
-        if (total > 0) {
-            for (uint32_t i = 0; i < frames; ++i) {
-                if (pos >= total) pos = 0;
-                left[i] = trackBuffer.left[pos];
-                right[i] = trackBuffer.right[pos];
-                ++pos;
+    {
+        std::unique_lock<std::mutex> trackLock(trackMutex, std::try_to_lock);
+        if (isPlay && trackLock.owns_lock()) {
+            const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
+            size_t pos = playhead.load(std::memory_order_acquire);
+            if (total > 0) {
+                for (uint32_t i = 0; i < frames; ++i) {
+                    if (pos >= total) pos = 0;
+                    left[i] = trackBuffer.left[pos];
+                    right[i] = trackBuffer.right[pos];
+                    ++pos;
+                }
+                playhead.store(pos, std::memory_order_release);
             }
-            playhead.store(pos, std::memory_order_release);
         }
-        trackMutex.unlock();
     }
 
     // Reference Calibration Noise Generators (1 = Pink Noise -3dB/oct, 2 = Grey Equal-Loudness Noise)
@@ -287,25 +330,79 @@ void AudioEngine::onAudioCallback(double* left, double* right, uint32_t frames) 
 
 
 
+size_t AudioEngine::snapToZeroCrossing(size_t frame, size_t totalFrames) const {
+    if (totalFrames < 2) return std::min(frame, totalFrames);
+    const size_t radius = std::max<size_t>(1, static_cast<size_t>(std::llround(sampleRate.load(std::memory_order_acquire) * 0.002)));
+    const size_t center = std::min(frame, totalFrames - 1);
+    const size_t first = center > radius ? center - radius : 1;
+    const size_t last = center + std::min(radius, totalFrames - 1 - center);
+    size_t nearest = center;
+    size_t nearestDistance = radius + 1;
+    for (size_t i = first; i <= last; ++i) {
+        const double before = 0.5 * (trackBuffer.left[i - 1] + trackBuffer.right[i - 1]);
+        const double after = 0.5 * (trackBuffer.left[i] + trackBuffer.right[i]);
+        if ((before <= 0.0 && after >= 0.0) || (before >= 0.0 && after <= 0.0)) {
+            const size_t distance = i > center ? i - center : center - i;
+            if (distance < nearestDistance) {
+                nearest = i;
+                nearestDistance = distance;
+            }
+        }
+    }
+    return nearestDistance <= radius ? nearest : center;
+}
+
+void AudioEngine::pushUndoSnapshotLocked() {
+    if (undoStack.size() == kMaxUndoStates) undoStack.erase(undoStack.begin());
+    undoStack.push_back({
+        trackBuffer,
+        playhead.load(std::memory_order_acquire),
+        selStart.load(std::memory_order_acquire),
+        selEnd.load(std::memory_order_acquire),
+        splitFrame.load(std::memory_order_acquire)
+    });
+}
+
+void AudioEngine::applyEdgeMicroFades(Core::AudioBuffer& buffer, bool fadeStart, bool fadeEnd) const {
+    const size_t frames = std::min(buffer.left.size(), buffer.right.size());
+    if (frames < 2) return;
+    const size_t rampFrames = fadeFramesFor(sampleRate.load(std::memory_order_acquire), 0.005, frames / 2);
+    if (rampFrames < 2) return;
+    for (size_t i = 0; i < rampFrames; ++i) {
+        const double t = static_cast<double>(i) / static_cast<double>(rampFrames - 1);
+        const double fadeIn = 0.5 * (1.0 - std::cos(kPi * t));
+        if (fadeStart) {
+            buffer.left[i] *= fadeIn;
+            buffer.right[i] *= fadeIn;
+        }
+        if (fadeEnd) {
+            const size_t index = frames - rampFrames + i;
+            const double fadeOut = 0.5 * (1.0 - std::cos(kPi * (1.0 - t)));
+            buffer.left[index] *= fadeOut;
+            buffer.right[index] *= fadeOut;
+        }
+    }
+}
+
 void AudioEngine::setSelection(size_t startFrame, size_t endFrame) {
     if (startFrame > endFrame) std::swap(startFrame, endFrame);
-    selStart.store(startFrame, std::memory_order_release);
-    selEnd.store(endFrame, std::memory_order_release);
+    const size_t total = getTotalFrames();
+    selStart.store(std::min(startFrame, total), std::memory_order_release);
+    selEnd.store(std::min(endFrame, total), std::memory_order_release);
 }
 
 void AudioEngine::trimToSelection() {
     std::lock_guard<std::mutex> lock(trackMutex);
-    size_t total = trackBuffer.frames();
+    const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
     if (total < 32) return;
-    size_t s = std::min(selStart.load(std::memory_order_acquire), total);
-    size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
-    if (e <= s + 16) {
-        size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
-        if (ph > 16 && ph < total - 16) { s = ph; e = total; }
-        else return;
-    }
-    if (undoStack.size() >= 20) undoStack.erase(undoStack.begin());
-    undoStack.push_back(trackBuffer);
+    const size_t requestedStart = std::min(selStart.load(std::memory_order_acquire), total);
+    const size_t requestedEnd = std::min(selEnd.load(std::memory_order_acquire), total);
+    if (requestedEnd <= requestedStart + 16) return;
+    const size_t s = snapToZeroCrossing(requestedStart, total);
+    const size_t e = snapToZeroCrossing(requestedEnd, total);
+    if (e <= s + 16) return;
+
+    pushUndoSnapshotLocked();
     Core::AudioBuffer trimmed;
     trimmed.sampleRate = trackBuffer.sampleRate;
     trimmed.channels = trackBuffer.channels;
@@ -314,6 +411,7 @@ void AudioEngine::trimToSelection() {
         trimmed.left[i - s] = trackBuffer.left[i];
         trimmed.right[i - s] = trackBuffer.right[i];
     }
+    applyEdgeMicroFades(trimmed);
     trackBuffer = std::move(trimmed);
     playhead.store(0, std::memory_order_release);
     waveRevision.fetch_add(1, std::memory_order_release);
@@ -323,57 +421,114 @@ void AudioEngine::trimToSelection() {
 }
 
 void AudioEngine::splitAtPlayhead() {
+    if (getSelEnd() > getSelStart() + 16) {
+        cutSelection();
+        return;
+    }
     std::lock_guard<std::mutex> lock(trackMutex);
-    size_t total = trackBuffer.frames();
-    size_t pos = std::min(playhead.load(std::memory_order_acquire), total);
-    if (pos < 16 || pos >= total - 16) return;
+    const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
+    if (total < 2) return;
+    const size_t pos = snapToZeroCrossing(std::min(playhead.load(std::memory_order_acquire), total - 1), total);
     splitFrame.store(pos, std::memory_order_release);
-    selStart.store(pos, std::memory_order_release);
-    selEnd.store(total, std::memory_order_release);
+    selStart.store(0, std::memory_order_release);
+    selEnd.store(0, std::memory_order_release);
+}
+
+void AudioEngine::cutSelection() {
+    std::lock_guard<std::mutex> lock(trackMutex);
+    const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
+    const size_t requestedStart = std::min(selStart.load(std::memory_order_acquire), total);
+    const size_t requestedEnd = std::min(selEnd.load(std::memory_order_acquire), total);
+    if (requestedEnd <= requestedStart + 16) return;
+
+    const size_t s = snapToZeroCrossing(requestedStart, total);
+    const size_t e = snapToZeroCrossing(requestedEnd, total);
+    if (e <= s + 16) return;
+
+    const size_t availableOverlap = std::min(s, total - e);
+    const size_t overlap = fadeFramesFor(sampleRate.load(std::memory_order_acquire), 0.010, availableOverlap);
+    const size_t joinStart = s - overlap;
+    const size_t rightStart = e + overlap;
+
+    pushUndoSnapshotLocked();
+    Core::AudioBuffer spliced;
+    spliced.sampleRate = trackBuffer.sampleRate;
+    spliced.channels = trackBuffer.channels;
+    spliced.resize(total - (e - s) - overlap);
+    size_t dst = 0;
+    for (size_t i = 0; i < joinStart; ++i, ++dst) {
+        spliced.left[dst] = trackBuffer.left[i];
+        spliced.right[dst] = trackBuffer.right[i];
+    }
+    for (size_t i = 0; i < overlap; ++i, ++dst) {
+        const double t = static_cast<double>(i + 1) / static_cast<double>(overlap + 1);
+        const double leftGain = std::cos(0.5 * kPi * t);
+        const double rightGain = std::sin(0.5 * kPi * t);
+        spliced.left[dst] = trackBuffer.left[joinStart + i] * leftGain + trackBuffer.left[e + i] * rightGain;
+        spliced.right[dst] = trackBuffer.right[joinStart + i] * leftGain + trackBuffer.right[e + i] * rightGain;
+    }
+    for (size_t i = rightStart; i < total; ++i, ++dst) {
+        spliced.left[dst] = trackBuffer.left[i];
+        spliced.right[dst] = trackBuffer.right[i];
+    }
+    applyEdgeMicroFades(spliced, s == 0, e == total);
+
+    trackBuffer = std::move(spliced);
+    const size_t newJoin = std::min(joinStart + overlap / 2, trackBuffer.left.size());
+    playhead.store(newJoin, std::memory_order_release);
+    splitFrame.store(newJoin, std::memory_order_release);
+    selStart.store(0, std::memory_order_release);
+    selEnd.store(0, std::memory_order_release);
+    waveRevision.fetch_add(1, std::memory_order_release);
 }
 
 void AudioEngine::applyFadeIn() {
     std::lock_guard<std::mutex> lock(trackMutex);
-    size_t total = trackBuffer.frames();
+    const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
     if (total < 16) return;
     size_t s = std::min(selStart.load(std::memory_order_acquire), total);
     size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
     if (e <= s + 16) {
-        size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
+        const size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
         s = 0;
-        e = (ph > 32) ? ph : std::min<size_t>(total, sampleRate * 2);
+        e = (ph > 32) ? ph : std::min<size_t>(total, sampleRate.load(std::memory_order_acquire));
     }
-    if (undoStack.size() >= 20) undoStack.erase(undoStack.begin());
-    undoStack.push_back(trackBuffer);
     size_t len = e - s;
+    if (len < 2) return;
+    pushUndoSnapshotLocked();
     for (size_t i = 0; i < len; ++i) {
-        double g = static_cast<double>(i) / static_cast<double>(len);
-        g = g * g;
-        trackBuffer.left[s + i] *= g;
-        trackBuffer.right[s + i] *= g;
+        const double t = static_cast<double>(i) / static_cast<double>(len - 1);
+        const double gain = 0.5 * (1.0 - std::cos(kPi * t));
+        trackBuffer.left[s + i] *= gain;
+        trackBuffer.right[s + i] *= gain;
     }
     waveRevision.fetch_add(1, std::memory_order_release);
 }
 
 void AudioEngine::applyFadeOut() {
     std::lock_guard<std::mutex> lock(trackMutex);
-    size_t total = trackBuffer.frames();
+    const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
     if (total < 16) return;
     size_t s = std::min(selStart.load(std::memory_order_acquire), total);
     size_t e = std::min(selEnd.load(std::memory_order_acquire), total);
     if (e <= s + 16) {
-        size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
-        e = total;
-        s = (ph > 32 && ph < total - 32) ? ph : ((total > sampleRate * 2) ? (total - sampleRate * 2) : 0);
+        const size_t ph = std::min(playhead.load(std::memory_order_acquire), total);
+        if (ph > 0 && ph < total) {
+            s = ph;
+            e = total;
+        } else {
+            e = total;
+            s = total > sampleRate.load(std::memory_order_acquire) ? total - sampleRate.load(std::memory_order_acquire) : 0;
+        }
     }
-    if (undoStack.size() >= 20) undoStack.erase(undoStack.begin());
-    undoStack.push_back(trackBuffer);
     size_t len = e - s;
+    if (len < 2) return;
+    pushUndoSnapshotLocked();
     for (size_t i = 0; i < len; ++i) {
-        double g = 1.0 - (static_cast<double>(i) / static_cast<double>(len));
-        g = g * g;
-        trackBuffer.left[s + i] *= g;
-        trackBuffer.right[s + i] *= g;
+        const double t = static_cast<double>(i) / static_cast<double>(len - 1);
+        const double gain = 0.5 * (1.0 + std::cos(kPi * t));
+        trackBuffer.left[s + i] *= gain;
+        trackBuffer.right[s + i] *= gain;
     }
     waveRevision.fetch_add(1, std::memory_order_release);
 }
@@ -381,13 +536,15 @@ void AudioEngine::applyFadeOut() {
 void AudioEngine::undoEdit() {
     std::lock_guard<std::mutex> lock(trackMutex);
     if (undoStack.empty()) return;
-    trackBuffer = std::move(undoStack.back());
+    EditSnapshot snapshot = std::move(undoStack.back());
     undoStack.pop_back();
-    playhead.store(0, std::memory_order_release);
+    trackBuffer = std::move(snapshot.buffer);
+    const size_t total = std::min(trackBuffer.left.size(), trackBuffer.right.size());
+    playhead.store(total == 0 ? 0 : std::min(snapshot.playhead, total - 1), std::memory_order_release);
     waveRevision.fetch_add(1, std::memory_order_release);
-    selStart.store(0, std::memory_order_release);
-    selEnd.store(0, std::memory_order_release);
-    splitFrame.store(0, std::memory_order_release);
+    selStart.store(std::min(snapshot.selectionStart, total), std::memory_order_release);
+    selEnd.store(std::min(snapshot.selectionEnd, total), std::memory_order_release);
+    splitFrame.store(std::min(snapshot.splitFrame, total), std::memory_order_release);
 }
 
 
@@ -400,21 +557,51 @@ void AudioEngine::undoEdit() {
 
 
 bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset, std::function<void(float)> onProgress) {
+    if (formatPreset < 0 || formatPreset > 3 || path.empty()) return false;
     exportProgress.store(0.02f, std::memory_order_release);
     if (onProgress) onProgress(0.02f);
     Core::AudioBuffer srcCopy;
     uint32_t srcRate = 48000;
     {
         std::lock_guard<std::mutex> lock(trackMutex);
-        if (trackBuffer.frames() == 0) return false;
+        const size_t validFrames = std::min(trackBuffer.left.size(), trackBuffer.right.size());
+        if (validFrames == 0) {
+            exportProgress.store(0.0f, std::memory_order_release);
+            return false;
+        }
         srcCopy = trackBuffer;
-        srcRate = sampleRate;
+        srcCopy.left.resize(validFrames);
+        srcCopy.right.resize(validFrames);
+        srcRate = trackBuffer.sampleRate;
     }
 
     uint32_t targetRate = (formatPreset == 0 || formatPreset == 3) ? 44100u : ((formatPreset == 2) ? 96000u : 48000u);
     size_t srcFrames = srcCopy.frames();
-    size_t dstFrames = static_cast<size_t>(std::llround(static_cast<double>(srcFrames) * targetRate / static_cast<double>(srcRate)));
-    if (dstFrames == 0) return false;
+    if (srcRate == 0) {
+        exportProgress.store(0.0f, std::memory_order_release);
+        return false;
+    }
+    const long double scaledFrames = static_cast<long double>(srcFrames) * targetRate / srcRate;
+    const long double maxFrames = std::min(
+        static_cast<long double>(std::numeric_limits<size_t>::max()),
+        static_cast<long double>(std::numeric_limits<long long>::max()));
+    if (scaledFrames > maxFrames) {
+        exportProgress.store(0.0f, std::memory_order_release);
+        return false;
+    }
+    size_t dstFrames = static_cast<size_t>(std::llround(scaledFrames));
+    if (dstFrames == 0) {
+        exportProgress.store(0.0f, std::memory_order_release);
+        return false;
+    }
+    if (formatPreset != 3) {
+        const uint32_t bitsPerSample = (formatPreset == 0) ? 16u : ((formatPreset == 2) ? 32u : 24u);
+        const uint32_t blockAlign = 2u * (bitsPerSample / 8u);
+        if (dstFrames > (std::numeric_limits<uint32_t>::max() - 36u) / blockAlign) {
+            exportProgress.store(0.0f, std::memory_order_release);
+            return false;
+        }
+    }
 
     std::vector<double> resL(dstFrames), resR(dstFrames);
     for (size_t i = 0; i < dstFrames; ++i) {
@@ -454,72 +641,95 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
 
     // MP3 320 kbps export via Windows Media Foundation
     if (formatPreset == 3) {
-        int wlen = MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, nullptr, 0);
-        std::wstring wpath(wlen > 0 ? wlen - 1 : 0, L'\0');
-        if (wlen > 1) MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, wpath.data(), wlen);
+        const std::wstring wpath = std::filesystem::u8path(path).wstring();
+        if (wpath.empty()) {
+            exportProgress.store(0.0f, std::memory_order_release);
+            return false;
+        }
 
-        MFStartup(MF_VERSION);
-        IMFSinkWriter* writer = nullptr;
+        const HRESULT startupResult = MFStartup(MF_VERSION);
         bool ok = false;
-        if (SUCCEEDED(MFCreateSinkWriterFromURL(wpath.c_str(), nullptr, nullptr, &writer)) && writer) {
-            IMFMediaType* outType = nullptr;
-            MFCreateMediaType(&outType);
-            outType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
-            outType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_MP3);
-            outType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
-            outType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
-            outType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 320000 / 8);
+        if (SUCCEEDED(startupResult)) {
+            IMFSinkWriter* rawWriter = nullptr;
+            if (SUCCEEDED(MFCreateSinkWriterFromURL(wpath.c_str(), nullptr, nullptr, &rawWriter)) && rawWriter) {
+                ComPtr<IMFSinkWriter> writer(rawWriter);
+                IMFMediaType* rawOutType = nullptr;
+                IMFMediaType* rawInType = nullptr;
+                const HRESULT outTypeResult = MFCreateMediaType(&rawOutType);
+                ComPtr<IMFMediaType> outType(rawOutType);
+                const HRESULT inTypeResult = SUCCEEDED(outTypeResult) ? MFCreateMediaType(&rawInType) : E_FAIL;
+                ComPtr<IMFMediaType> inType(rawInType);
+                if (SUCCEEDED(outTypeResult) && outType && SUCCEEDED(inTypeResult) && inType) {
+                        HRESULT hr = outType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+                        if (SUCCEEDED(hr)) hr = outType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_MP3);
+                        if (SUCCEEDED(hr)) hr = outType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+                        if (SUCCEEDED(hr)) hr = outType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
+                        if (SUCCEEDED(hr)) hr = outType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 320000 / 8);
+                        if (SUCCEEDED(hr)) hr = inType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+                        if (SUCCEEDED(hr)) hr = inType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+                        if (SUCCEEDED(hr)) hr = inType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+                        if (SUCCEEDED(hr)) hr = inType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
+                        if (SUCCEEDED(hr)) hr = inType->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+                        if (SUCCEEDED(hr)) hr = inType->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
+                        if (SUCCEEDED(hr)) hr = inType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 44100 * 4);
 
-            IMFMediaType* inType = nullptr;
-            MFCreateMediaType(&inType);
-            inType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
-            inType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
-            inType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
-            inType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
-            inType->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
-            inType->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
-            inType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 44100 * 4);
+                        DWORD streamIdx = 0;
+                        if (SUCCEEDED(hr)) hr = writer->AddStream(outType.get(), &streamIdx);
+                        if (SUCCEEDED(hr)) hr = writer->SetInputMediaType(streamIdx, inType.get(), nullptr);
+                        if (SUCCEEDED(hr)) hr = writer->BeginWriting();
+                        ok = SUCCEEDED(hr);
 
-            DWORD streamIdx = 0;
-            if (SUCCEEDED(writer->AddStream(outType, &streamIdx)) &&
-                SUCCEEDED(writer->SetInputMediaType(streamIdx, inType, nullptr)) &&
-                SUCCEEDED(writer->BeginWriting())) {
-                const size_t chunk = 4096;
-                LONGLONG rtPos = 0;
-                for (size_t off = 0; off < dstFrames; off += chunk) {
-                    size_t n = std::min(chunk, dstFrames - off);
-                    DWORD cb = static_cast<DWORD>(n * 4);
-                    IMFSample* sample = nullptr;
-                    IMFMediaBuffer* buf = nullptr;
-                    if (SUCCEEDED(MFCreateMemoryBuffer(cb, &buf)) && SUCCEEDED(MFCreateSample(&sample))) {
-                        BYTE* ptr = nullptr;
-                        buf->Lock(&ptr, nullptr, nullptr);
-                        int16_t* pcm = reinterpret_cast<int16_t*>(ptr);
-                        for (size_t i = 0; i < n; ++i) {
-                            pcm[i * 2]     = static_cast<int16_t>(std::llround(std::clamp(resL[off + i], -1.0, 1.0) * 32767.0));
-                            pcm[i * 2 + 1] = static_cast<int16_t>(std::llround(std::clamp(resR[off + i], -1.0, 1.0) * 32767.0));
+                        const size_t chunk = 4096;
+                        LONGLONG rtPos = 0;
+                        for (size_t off = 0; ok && off < dstFrames; off += chunk) {
+                            const size_t n = std::min(chunk, dstFrames - off);
+                            const DWORD cb = static_cast<DWORD>(n * 4);
+                            IMFMediaBuffer* rawBuffer = nullptr;
+                            IMFSample* rawSample = nullptr;
+                            hr = MFCreateMemoryBuffer(cb, &rawBuffer);
+                            ComPtr<IMFMediaBuffer> mediaBuffer(rawBuffer);
+                            if (SUCCEEDED(hr) && !mediaBuffer) hr = E_POINTER;
+                            if (SUCCEEDED(hr)) hr = MFCreateSample(&rawSample);
+                            ComPtr<IMFSample> sample(rawSample);
+                            if (SUCCEEDED(hr) && !sample) hr = E_POINTER;
+                            BYTE* ptr = nullptr;
+                            if (SUCCEEDED(hr)) hr = mediaBuffer->Lock(&ptr, nullptr, nullptr);
+                            if (SUCCEEDED(hr)) {
+                                if (ptr) {
+                                    int16_t* pcm = reinterpret_cast<int16_t*>(ptr);
+                                    for (size_t i = 0; i < n; ++i) {
+                                        pcm[i * 2] = static_cast<int16_t>(std::llround(std::clamp(resL[off + i], -1.0, 1.0) * 32767.0));
+                                        pcm[i * 2 + 1] = static_cast<int16_t>(std::llround(std::clamp(resR[off + i], -1.0, 1.0) * 32767.0));
+                                    }
+                                } else {
+                                    hr = E_POINTER;
+                                }
+                                const HRESULT unlockResult = mediaBuffer->Unlock();
+                                if (SUCCEEDED(hr)) hr = unlockResult;
+                            }
+                            if (SUCCEEDED(hr)) hr = mediaBuffer->SetCurrentLength(cb);
+                            if (SUCCEEDED(hr)) hr = sample->AddBuffer(mediaBuffer.get());
+                            const LONGLONG duration = static_cast<LONGLONG>(n) * 10000000LL / 44100LL;
+                            if (SUCCEEDED(hr)) hr = sample->SetSampleTime(rtPos);
+                            if (SUCCEEDED(hr)) hr = sample->SetSampleDuration(duration);
+                            if (SUCCEEDED(hr)) hr = writer->WriteSample(streamIdx, sample.get());
+                            if (FAILED(hr)) {
+                                ok = false;
+                                break;
+                            }
+                            rtPos += duration;
+                            if ((off & 16383) == 0) {
+                                const float progress = 0.50f + 0.48f * (static_cast<float>(off) / static_cast<float>(dstFrames));
+                                exportProgress.store(progress, std::memory_order_release);
+                                if (onProgress) onProgress(progress);
+                            }
                         }
-                        buf->Unlock();
-                        buf->SetCurrentLength(cb);
-                        sample->AddBuffer(buf);
-                        LONGLONG dur = static_cast<LONGLONG>(n) * 10000000LL / 44100LL;
-                        sample->SetSampleTime(rtPos);
-                        sample->SetSampleDuration(dur);
-                        rtPos += dur;
-                        writer->WriteSample(streamIdx, sample);
-                        if ((off & 16383) == 0) { float p = 0.50f + 0.48f * (static_cast<float>(off) / static_cast<float>(dstFrames)); exportProgress.store(p, std::memory_order_release); if (onProgress) onProgress(p); }
-                        sample->Release();
-                        buf->Release();
+                        if (ok) ok = SUCCEEDED(writer->Finalize());
                     }
                 }
-                writer->Finalize();
-                ok = true;
             }
-            if (inType) inType->Release();
-            if (outType) outType->Release();
-            writer->Release();
+            MFShutdown();
         }
-        MFShutdown();
         exportProgress.store(ok ? 1.0f : 0.0f, std::memory_order_release);
         if (ok && onProgress) onProgress(1.0f);
         exportProgress.store(0.0f, std::memory_order_release);
@@ -528,8 +738,16 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
 
     // Native WAV Writer: 0 = 16-bit PCM, 1 = 24-bit PCM, 2 = 32-bit IEEE Float
     FILE* fp = nullptr;
-    fopen_s(&fp, path.c_str(), "wb");
-    if (!fp) return false;
+    const std::wstring wpath = std::filesystem::u8path(path).wstring();
+    if (wpath.empty()) {
+        exportProgress.store(0.0f, std::memory_order_release);
+        return false;
+    }
+    _wfopen_s(&fp, wpath.c_str(), L"wb");
+    if (!fp) {
+        exportProgress.store(0.0f, std::memory_order_release);
+        return false;
+    }
 
     uint16_t audioFmt = (formatPreset == 2) ? 3u : 1u;
     uint16_t bitsPerSample = (formatPreset == 0) ? 16u : ((formatPreset == 2) ? 32u : 24u);
@@ -538,38 +756,53 @@ bool AudioEngine::saveMasterFormatted(const std::string& path, int formatPreset,
     uint32_t dataBytes = static_cast<uint32_t>(dstFrames * blockAlign);
     uint32_t riffSize = 36u + dataBytes;
 
-    fwrite("RIFF", 1, 4, fp); fwrite(&riffSize, 4, 1, fp); fwrite("WAVE", 1, 4, fp);
-    fwrite("fmt ", 1, 4, fp); uint32_t fmtSz = 16; fwrite(&fmtSz, 4, 1, fp);
-    fwrite(&audioFmt, 2, 1, fp); uint16_t ch = 2; fwrite(&ch, 2, 1, fp);
-    fwrite(&targetRate, 4, 1, fp); fwrite(&byteRate, 4, 1, fp);
-    fwrite(&blockAlign, 2, 1, fp); fwrite(&bitsPerSample, 2, 1, fp);
-    fwrite("data", 1, 4, fp); fwrite(&dataBytes, 4, 1, fp);
+    uint32_t fmtSz = 16;
+    uint16_t ch = 2;
+    bool writeOk =
+        fwrite("RIFF", 1, 4, fp) == 4 &&
+        fwrite(&riffSize, 4, 1, fp) == 1 &&
+        fwrite("WAVE", 1, 4, fp) == 4 &&
+        fwrite("fmt ", 1, 4, fp) == 4 &&
+        fwrite(&fmtSz, 4, 1, fp) == 1 &&
+        fwrite(&audioFmt, 2, 1, fp) == 1 &&
+        fwrite(&ch, 2, 1, fp) == 1 &&
+        fwrite(&targetRate, 4, 1, fp) == 1 &&
+        fwrite(&byteRate, 4, 1, fp) == 1 &&
+        fwrite(&blockAlign, 2, 1, fp) == 1 &&
+        fwrite(&bitsPerSample, 2, 1, fp) == 1 &&
+        fwrite("data", 1, 4, fp) == 4 &&
+        fwrite(&dataBytes, 4, 1, fp) == 1;
 
     for (size_t i = 0; i < dstFrames; ++i) {
+        if (!writeOk) break;
         double l = std::clamp(resL[i], -1.0, 1.0);
         double r = std::clamp(resR[i], -1.0, 1.0);
         if (formatPreset == 0) {
             int16_t sL = static_cast<int16_t>(std::llround(l * 32767.0));
             int16_t sR = static_cast<int16_t>(std::llround(r * 32767.0));
-            fwrite(&sL, 2, 1, fp); fwrite(&sR, 2, 1, fp);
+            writeOk = fwrite(&sL, 2, 1, fp) == 1 && fwrite(&sR, 2, 1, fp) == 1;
         } else if (formatPreset == 2) {
             float fL = static_cast<float>(l);
             float fR = static_cast<float>(r);
-            fwrite(&fL, 4, 1, fp); fwrite(&fR, 4, 1, fp);
+            writeOk = fwrite(&fL, 4, 1, fp) == 1 && fwrite(&fR, 4, 1, fp) == 1;
         } else {
             int32_t iL = static_cast<int32_t>(std::llround(l * 8388607.0));
             int32_t iR = static_cast<int32_t>(std::llround(r * 8388607.0));
             uint8_t bL[3] = { static_cast<uint8_t>(iL & 0xFF), static_cast<uint8_t>((iL >> 8) & 0xFF), static_cast<uint8_t>((iL >> 16) & 0xFF) };
             uint8_t bR[3] = { static_cast<uint8_t>(iR & 0xFF), static_cast<uint8_t>((iR >> 8) & 0xFF), static_cast<uint8_t>((iR >> 16) & 0xFF) };
-            fwrite(bL, 1, 3, fp); fwrite(bR, 1, 3, fp);
-        if ((i & 32767) == 0) { float p = 0.50f + 0.48f * (static_cast<float>(i) / static_cast<float>(dstFrames)); exportProgress.store(p, std::memory_order_release); if (onProgress) onProgress(p); }
+            writeOk = fwrite(bL, 1, 3, fp) == 3 && fwrite(bR, 1, 3, fp) == 3;
+        }
+        if ((i & 32767) == 0) {
+            const float progress = 0.50f + 0.48f * (static_cast<float>(i) / static_cast<float>(dstFrames));
+            exportProgress.store(progress, std::memory_order_release);
+            if (onProgress) onProgress(progress);
         }
     }
-    fclose(fp);
-    exportProgress.store(1.0f, std::memory_order_release);
-    if (onProgress) onProgress(1.0f);
+    writeOk = fclose(fp) == 0 && writeOk;
+    exportProgress.store(writeOk ? 1.0f : 0.0f, std::memory_order_release);
+    if (writeOk && onProgress) onProgress(1.0f);
     exportProgress.store(0.0f, std::memory_order_release);
-    return true;
+    return writeOk;
 }
 
 
