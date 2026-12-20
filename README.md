@@ -4,8 +4,8 @@
 
 **Author:** Dwane Kimbrough (`dwfirst`) · **Platform:** Windows 10/11 (x64) · **License:** MIT
 
-[![Download Latest Release](https://shields.io)](https://github.com)
-[![Total Downloads](https://shields.io)](https://github.com)
+[![Download Latest Release](https://shields.io)](https://github.com/dwfirst/HitHand_master)
+[![Total Downloads](https://shields.io)](https://github.com/dwfirst/HitHand_master)
 
 ## Engineering Origin Story
 
@@ -40,7 +40,7 @@ Built strictly in native C++17 against Windows `d2d1`, `dwrite`, `winmm`, `ole32
 ## Building from Source (Windows x64)
 
 ```powershell
-git clone https://github.com
+git clone https://github.com/dwfirst/HitHand_master
 cd HitHand_master
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
@@ -51,4 +51,5 @@ The standalone executable (`~3 MB`) is generated at `build\Release\HitHand_Maste
 ## License & Author
 
 Copyright (c) 2026 **Dwane Kimbrough** (`dwfirst`). Source code released under the **MIT License**.
+
 
